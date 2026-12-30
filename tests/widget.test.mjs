@@ -91,7 +91,7 @@ test("real Board JSON sample renders plus all static shapes at scale",()=>{
   globalThis.Image.fromData=()=>{throw Error("bad image")};assert.deepEqual(W.drawBoard(b).ops.map(x=>x[0]),["rect","line","text"]);
   assert.equal(W.fitBoard(feed.board,200,200).width,200);
   assert.equal(W.layoutFor("medium",440),null);
-  assert.equal(W.layoutFor("extraLargePortrait",1000).width,376);
+  assert.equal(W.layoutFor("extraLargePortrait",1000).width,344);
   assert.equal(W.layoutFor("large",100).width,180);
   assert.ok(W.layoutFor("extraLarge",440));
 });
@@ -122,8 +122,25 @@ test("entry point constructs 4 by 4 with each tap target; no auto launches",asyn
   assert.equal(rows.flatMap(x=>x.children.filter(c=>c instanceof Stack)).length,16);
   const cells=rows.flatMap(x=>x.children.filter(c=>c instanceof Stack));
   assert.deepEqual(cells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  const layout=W.layoutFor("extraLargePortrait",440);
+  assert.equal(layout.width,344);
+  for(const row of rows){
+    assert.equal(row.spacing,0);
+    assert.equal(row.children[0].gap,undefined);
+    assert.equal(row.children.at(-1).gap,undefined);
+  }
+  for(const [index,cell] of cells.entries()){
+    const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
+    assert.equal(iconRow.size.width,cell.size.width);
+    assert.equal(labelRow.size.width,cell.size.width);
+    assert.equal(iconRow.children[0].gap,undefined);
+    assert.equal(iconRow.children.at(-1).gap,undefined);
+    assert.equal(labelRow.children[1].text,feed.launchers[index].name);
+    assert.equal(labelRow.children[0].gap,undefined);
+    assert.equal(labelRow.children.at(-1).gap,undefined);
+  }
   const count=requests.length;events=[];await W.main();assert.equal(requests.length,count+1);
-  mocks();iconFail=true;await W.main();const missing=events[0].children.filter(x=>x instanceof Stack)[0].children.filter(x=>x instanceof Stack)[0];assert.ok(missing.children.some(x=>x.text==="●"));
+  mocks();iconFail=true;await W.main();const missing=events[0].children.filter(x=>x instanceof Stack)[0].children.filter(x=>x instanceof Stack)[0];assert.ok(missing.children.some(x=>x instanceof Stack && x.children.some(c=>c.text==="●")));
   mocks();globalThis.Keychain.contains=()=>false;await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");assert.equal(requests.length,0);
   mocks();fetchFail=true;await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");
   mocks();globalThis.config.widgetFamily="small";await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");

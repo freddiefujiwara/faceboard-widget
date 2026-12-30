@@ -96,7 +96,8 @@ function drawBoard(board) {
   return ctx.getImage();
 }
 function layoutFor(family, screenWidth) {
-  const width=Math.min(376,Math.max(180,screenWidth-64));
+  // Leave room for the system widget margins and our own padding.
+  const width=Math.min(344,Math.max(180,screenWidth-96));
   if (family === "extraLargePortrait") return { width,boardHeight:210,cellHeight:70,iconSize:43,font:11,gap:6 };
   if (family === "large" || family === "extraLarge") return { width,boardHeight:113,cellHeight:43,iconSize:25,font:9,gap:4 };
   return null;
@@ -156,6 +157,7 @@ function makeWidget() {
   const w=new ListWidget();
   w.backgroundColor=new Color("#E4EBEF");
   w.setPadding(10,10,10,10);
+  w.spacing=0;
   w.refreshAfterDate=new Date(Date.now()+15*60*1000);
   return w;
 }
@@ -178,20 +180,30 @@ async function buildWidget(feed,layout) {
   const icons=await Promise.all(feed.launchers.map(l=>loadIcon(l.icon)));
   const cellWidth=(layout.width-3*layout.gap)/4;
   for(let row=0;row<4;row++){
-    const r=w.addStack();r.layoutHorizontally();r.centerAlignContent();
+    const r=w.addStack();r.layoutHorizontally();r.centerAlignContent();r.spacing=0;
     r.addSpacer();
     for(let col=0;col<4;col++){
       const idx=row*4+col,l=feed.launchers[idx];
       const cell=r.addStack();cell.layoutVertically();cell.centerAlignContent();cell.size=new Size(cellWidth,layout.cellHeight);
-      cell.url=tapUrl(l);
+      cell.url=tapUrl(l);cell.spacing=0;
       cell.addSpacer();
+      const iconRow=cell.addStack();
+      iconRow.layoutHorizontally();iconRow.centerAlignContent();iconRow.spacing=0;
+      iconRow.size=new Size(cellWidth,layout.iconSize);
+      iconRow.addSpacer();
       if(icons[idx]){
-        const icon=cell.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
+        const icon=iconRow.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
       }else{
-        const fallback=cell.addText("●");fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=new Color("#6C899B");fallback.centerAlignText();
+        const fallback=iconRow.addText("●");fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=new Color("#6C899B");fallback.centerAlignText();
       }
-      cell.addSpacer(3);
-      const label=cell.addText(l.name);label.font=Font.systemFont(layout.font);label.textColor=new Color("#314D60");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
+      iconRow.addSpacer();
+      cell.addSpacer(4);
+      const labelRow=cell.addStack();
+      labelRow.layoutHorizontally();labelRow.centerAlignContent();labelRow.spacing=0;
+      labelRow.size=new Size(cellWidth,layout.font+4);
+      labelRow.addSpacer();
+      const label=labelRow.addText(l.name);label.font=Font.systemFont(layout.font);label.textColor=new Color("#314D60");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
+      labelRow.addSpacer();
       cell.addSpacer();
       if(col!==3) r.addSpacer(layout.gap);
     }
