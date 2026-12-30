@@ -98,10 +98,15 @@ function drawBoard(board) {
   return ctx.getImage();
 }
 function layoutFor(family, screenWidth) {
-  // Leave room for the system widget margins and our own padding.
+  // Extra-tall iPhone widget: fill the available area without adding a fifth row.
+  // Scale the larger layout down on smaller screens, retaining four columns.
+  if (family === "extraLargePortrait") {
+    const width=Math.min(360,Math.max(180,screenWidth-80)), scale=width/360;
+    return {width,boardHeight:210*scale,cellHeight:Math.round(88*scale),iconSize:Math.round(52*scale),font:Math.round(12*scale),gap:6,boardGap:12,padding:6};
+  }
+  // Keep the compact widget layout unchanged.
   const width=Math.min(344,Math.max(180,screenWidth-96));
-  if (family === "extraLargePortrait") return { width,boardHeight:210,cellHeight:70,iconSize:43,font:11,gap:6 };
-  if (family === "large" || family === "extraLarge") return { width,boardHeight:113,cellHeight:43,iconSize:25,font:9,gap:4 };
+  if (family === "large" || family === "extraLarge") return {width,boardHeight:113,cellHeight:43,iconSize:25,font:9,gap:4,boardGap:4,padding:10};
   return null;
 }
 function cachePath(fm) { return fm.joinPath(fm.cacheDirectory(),CACHE); }
@@ -174,11 +179,12 @@ function notice(message) {
 async function buildWidget(feed,layout) {
   if(!layout) return notice("大きいウィジェットを選択してください");
   const w=makeWidget();
+  w.setPadding(layout.padding,layout.padding,layout.padding,layout.padding);
   const top=w.addImage(drawBoard(feed.board));
   top.imageSize=fitBoard(feed.board,layout.width,layout.boardHeight);
   top.centerAlignImage();
   if(feed.boardUrl) top.url=webTap(feed.boardUrl);
-  w.addSpacer(layout.gap);
+  w.addSpacer(layout.boardGap);
   const icons=await Promise.all(feed.launchers.map(l=>loadIcon(l.icon)));
   const cellWidth=(layout.width-3*layout.gap)/4;
   for(let row=0;row<4;row++){
