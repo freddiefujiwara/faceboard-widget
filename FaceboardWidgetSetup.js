@@ -1,16 +1,16 @@
 // Variables used by Scriptable.
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: key;
-// StatusBoardSetup — run once in the Scriptable app on the iPhone
+// FaceboardWidgetSetup — run once in the Scriptable app on the iPhone
 // to save the statusboard-gas token into the Keychain.
 //
 // Put this file in the Scriptable folder in iCloud Drive (once,
-// like StatusBoardLoader.js), open Scriptable, run
-// StatusBoardSetup, and paste the token you were given separately
+// like FaceboardWidgetLoader.js), open Scriptable, run
+// FaceboardWidgetSetup, and paste the token you were given separately
 // into the input field. The token is stored only in the Keychain
 // under the key below; it is never written to a file or shown
 // back. Running this again overwrites the saved token (use that
-// when the token is rotated). The widget (StatusBoard.js, fetched
+// when the token is rotated). The widget (FaceboardWidget.js, fetched
 // by the loader) reads the same key.
 
 const KEYCHAIN_KEY = "STATUSBOARD_TOKEN";
@@ -18,7 +18,7 @@ const KEYCHAIN_KEY = "STATUSBOARD_TOKEN";
 async function main() {
   const alreadySet = Keychain.contains(KEYCHAIN_KEY);
   const alert = new Alert();
-  alert.title = "StatusBoard トークン設定";
+  alert.title = "FaceboardWidget トークン設定";
   alert.message = alreadySet
     ? "トークンは保存済みです。新しいトークンを貼り付けると上書きします。"
     : "statusboard-gas のトークンを貼り付けてください。Keychain にだけ保存します。";

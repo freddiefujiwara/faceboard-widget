@@ -1,7 +1,7 @@
 // Variables used by Scriptable.
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: magic;
-// StatusBoard — real data from the statusboard-gas aggregate API.
+// FaceboardWidget — real data from the statusboard-gas aggregate API.
 // Layout (card design, owner's reference image 2026-12-20):
 //   Medium left top    = date pill (SUN 20) beside the weather
 //     icon / min-max temp / rain chance, tapping through to
@@ -41,7 +41,7 @@
 //
 // Data: one GET to the statusboard-gas /exec endpoint below, with
 // the token read from the Scriptable Keychain (key
-// STATUSBOARD_TOKEN, saved once by StatusBoardSetup.js). The token
+// STATUSBOARD_TOKEN, saved once by FaceboardWidgetSetup.js). The token
 // itself is never in this repository. The last successful JSON is
 // cached on-device only; when the token is missing or the fetch
 // fails, the cached copy is shown with its generatedAt time, and

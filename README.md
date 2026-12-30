@@ -1,6 +1,6 @@
 # Faceboard Widget
 
-StatusBoard is a home-screen widget for the
+FaceboardWidget is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium
 widget follows the owner's reference image (2026-12-20): a dark
 blue-grey background with rounded cards and thin borders. At the
@@ -46,16 +46,16 @@ height budget.
 
 The data is real: the widget makes one GET to the statusboard-gas
 aggregate API (its `/exec` URL is the `API_URL` constant in
-`StatusBoard.js`) and renders the sections it returns. A section
+`FaceboardWidget.js`) and renders the sections it returns. A section
 that is `null` (source not wired up yet, or that source failed)
 reads "—" in place; empty-but-valid events show no line.
 
 ## How it works
 
-- `StatusBoard.js` is the widget itself. This repository is its
+- `FaceboardWidget.js` is the widget itself. This repository is its
   master copy.
-- `StatusBoardLoader.js` is a small loader that runs on the iPhone.
-  On each run it downloads the latest `StatusBoard.js` from the main
+- `FaceboardWidgetLoader.js` is a small loader that runs on the iPhone.
+  On each run it downloads the latest `FaceboardWidget.js` from the main
   branch of this repository, saves it as a cache file, and executes
   that downloaded code. Merging a pull request is therefore the
   deploy step: the widget on the home screen picks up the new
@@ -63,15 +63,15 @@ reads "—" in place; empty-but-valid events show no line.
 - If the download fails (for example, offline), the loader runs the
   cached copy from the last successful run instead. If there is no
   cache yet, it shows an error widget.
-- Both downloads (the loader fetching `StatusBoard.js`, and the
+- Both downloads (the loader fetching `FaceboardWidget.js`, and the
   widget fetching the aggregate API) append a timestamp query
   (`?t=<milliseconds>`) so a CDN or HTTP cache cannot serve a stale
   copy after a merge.
 - The loader itself lives on the iPhone, so merging a change to
-  `StatusBoardLoader.js` does not update the device copy. Replace
-  `StatusBoardLoader.js` in the Scriptable folder in iCloud Drive
+  `FaceboardWidgetLoader.js` does not update the device copy. Replace
+  `FaceboardWidgetLoader.js` in the Scriptable folder in iCloud Drive
   with the new version from this repository once, by hand.
-- `StatusBoardSetup.js` is a one-time setup script that saves the
+- `FaceboardWidgetSetup.js` is a one-time setup script that saves the
   statusboard-gas token into the Scriptable Keychain (see Setup).
   It is not downloaded by the loader; place it on the iPhone once,
   like the loader.
@@ -85,27 +85,34 @@ reads "—" in place; empty-but-valid events show no line.
   date (for example `THU 18 ・ 12/18 7:05時点`). With no cache
   either, every item reads "—" and the date line adds 未取得.
 
+## Migration from StatusBoard
+
+Replace the old loader with `FaceboardWidgetLoader.js` and select
+FaceboardWidgetLoader in the Scriptable widget settings. The old
+script names are no longer supported. The saved Keychain token stays
+the same, so you do not need to set it again.
+
 ## Setup
 
 1. Install Scriptable on the iPhone.
-2. Put `StatusBoardLoader.js` and `StatusBoardSetup.js` in the
+2. Put `FaceboardWidgetLoader.js` and `FaceboardWidgetSetup.js` in the
    Scriptable folder in iCloud Drive (once).
 3. Add a Scriptable widget to the home screen and set its script to
-   StatusBoardLoader.
+   FaceboardWidgetLoader.
 4. Save the token: open the Scriptable app, run
-   `StatusBoardSetup`, paste the statusboard-gas token you were
+   `FaceboardWidgetSetup`, paste the statusboard-gas token you were
    given separately into the input field, and tap 保存. The token
    is stored only in the Keychain under `STATUSBOARD_TOKEN`; it is
    not written to any file and is not shown back. Running
-   `StatusBoardSetup` again overwrites the saved token (do that
+   `FaceboardWidgetSetup` again overwrites the saved token (do that
    when the token is rotated).
 5. The widget picks the token up on its next refresh and shows
    real data. Until then it shows the cache, or "—" / 未取得.
 
 ## Tests
 
-All three source files (`StatusBoard.js`, `StatusBoardLoader.js`,
-`StatusBoardSetup.js`) are tested with Node's built-in test runner.
+All three source files (`FaceboardWidget.js`, `FaceboardWidgetLoader.js`,
+`FaceboardWidgetSetup.js`) are tested with Node's built-in test runner.
 The pure logic is tested directly; drawing, the
 Keychain/Request/FileManager shell, the loader and the setup script
 run against Scriptable API mocks, so line coverage is measured over
@@ -114,7 +121,7 @@ every source file. No dependencies are needed:
 ```sh
 npm test
 # or directly:
-node --experimental-test-coverage --test tests/statusboard.test.mjs
+node --experimental-test-coverage --test tests/faceboard-widget.test.mjs
 ```
 
 `npm test` (via `tests/run.mjs`) prints the coverage table (line /
@@ -125,7 +132,7 @@ file must be in the table with 100% line and function coverage and
 at least 99% branch coverage, or the test run fails.
 
 The suite also checks the layout geometry budget: the `LAYOUT`
-constants in `StatusBoard.js` (padding, column widths, gaps, event
+constants in `FaceboardWidget.js` (padding, column widths, gaps, event
 line count) must keep minimum padding and fit an assumed medium
 widget size, so squeezing the layout too far fails in CI. This is
 not a visual check — real glyph widths, Scriptable line heights,
@@ -136,7 +143,7 @@ confirmed on the device.
 
 - No secret information (tokens, magic links, device IDs) is kept in
   this repository. The aggregate API's `/exec` URL is in
-  `StatusBoard.js`, but access still requires the Keychain token.
+  `FaceboardWidget.js`, but access still requires the Keychain token.
 - The widget was previously kept in the
   [shortcuts](https://github.com/freddiefujiwara/shortcuts) repository
   as SuperWidget and moved here in December 2026.
