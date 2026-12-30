@@ -1,5 +1,7 @@
 # FaceboardWidget 設計書
 
+> Historical design of the original Statusboard display. The current client uses a configurable HTTPS feed URL; see README.md.
+
 作成: 2026-12-17 /shortcuts
 状態: モック表示を実機（Medium）に設置済み。本体 `FaceboardWidget.js` と
 自動取得ローダー `FaceboardWidgetLoader.js`（mainから取得、失敗時はキャッシュ）＋
