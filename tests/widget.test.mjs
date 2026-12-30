@@ -43,7 +43,7 @@ test("board validation rejects malformed content and supports static shapes",()=
 class Size{constructor(width,height){Object.assign(this,{width,height})}}
 class Rect{constructor(x,y,width,height){Object.assign(this,{x,y,width,height})}}
 class Point{constructor(x,y){Object.assign(this,{x,y})}}
-class Color{constructor(hex){this.hex=hex}}
+class Color{constructor(hex){this.hex=hex}static dynamic(light,dark){return {light,dark}}}
 class Path{addLines(p){this.points=p}closeSubpath(){this.closed=true}}
 class DrawContext{
   constructor(){this.ops=[]}
@@ -75,7 +75,9 @@ function mocks(){
   }};
   globalThis.Keychain={contains:()=>{if(keyFail)throw Error("keychain");return true},get:()=>"https://example.com/feed?token=demo"};
   globalThis.Request=class{constructor(url){this.url=url;requests.push(url)}async loadJSON(){if(fetchFail)throw Error("offline");return feed}async loadImage(){if(iconFail)throw Error("offline");return {bitmap:this.url}}};
-  globalThis.Device={screenSize:()=>({width:440,height:956})};
+  globalThis.Device={screenSize:()=>({width:440,height:956}),isUsingDarkAppearance:()=>false};
+  globalThis.WebView=class{async loadHTML(){} async evaluateJavaScript(){return "light"}};
+  globalThis.Timer={schedule:()=>({invalidate(){}})};
   globalThis.config={runsInWidget:true,widgetFamily:"extraLargePortrait"};
   globalThis.args={queryParameters:{}};
   globalThis.Script={setWidget:w=>events.push(w),complete:()=>events.push("complete")};
@@ -174,4 +176,50 @@ test("Safari callback only opens cached web targets, and preview falls back",asy
   mocks();globalThis.config.runsInWidget=false;await W.main();assert.deepEqual(events,["preview","complete"]);
   mocks();globalThis.config.runsInWidget=false;failPreview=true;await W.main();assert.deepEqual(events,["preview","large-preview","complete"]);
   mocks();globalThis.config.runsInWidget=false;failPreview=true;globalThis.Keychain.contains=()=>false;await W.main();assert.deepEqual(events,["preview","large-preview","complete"]);
+});
+
+test("native appearance colors, optional boards, forced themes and safe detection fallback",async()=>{
+  mocks();
+  const f=clone();
+  f.darkBoard=structuredClone(f.board); f.darkBoard.objects[0].color="#172833";
+  f.darkBoard.objects.push(base("text",{id:"dark-indicator",text:"Dark"}));
+  f.fallbackAppearance="dark";
+  assert.ok(W.validFeed(f));
+  assert.equal(W.validFeed({...f,darkBoard:null}),false);
+  assert.equal(W.validFeed({...f,fallbackAppearance:"unknown"}),false);
+  assert.equal(W.appearanceOverride(),null);
+  globalThis.args.widgetParameter=" DARK ";
+  assert.equal(W.appearanceOverride(),"dark");
+  const layout=W.layoutFor("extraLargePortrait",440);
+  let w=await W.buildWidget(f,layout);assert.equal(w.backgroundColor.hex,"#172833");
+  assert.equal(w.children[0].image.ops.length,f.darkBoard.objects.length);
+  w=await W.buildWidget(feed,layout);assert.equal(w.children[0].image.ops.length,feed.board.objects.length);
+  globalThis.args.widgetParameter="light";
+  w=await W.buildWidget(f,layout);assert.equal(w.backgroundColor.hex,"#E4EBEF");
+  assert.equal(w.children[0].image.ops.length,f.board.objects.length);
+  globalThis.args.widgetParameter="auto";
+  assert.equal(W.appearanceOverride(),null);
+  w=await W.buildWidget(f,layout);
+  assert.equal(w.backgroundColor.light.hex,"#E4EBEF");
+  assert.equal(w.backgroundColor.dark.hex,"#172833");
+  assert.equal(await W.detectAppearance(),"light");
+  globalThis.WebView=class{async loadHTML(){}async evaluateJavaScript(){return "dark"}};
+  assert.equal(await W.detectAppearance(),"dark");
+  w=await W.buildWidget(f,layout);
+  assert.equal(w.children[0].image.ops.length,f.darkBoard.objects.length);
+  globalThis.WebView=class{async loadHTML(){}async evaluateJavaScript(){return null}};
+  assert.equal(await W.detectAppearance("dark"),"dark");
+  globalThis.WebView=class{constructor(){throw Error("unavailable")}};
+  assert.equal(await W.detectAppearance("dark"),"dark");
+  globalThis.WebView=class{async loadHTML(){return new Promise(()=>{})}};
+  globalThis.Timer={schedule:(_,__,cb)=>{cb();return {invalidate(){}}}};
+  assert.equal(await W.detectAppearance("dark"),"dark");
+  globalThis.Timer={schedule(){throw Error("unavailable")}};
+  assert.equal(await W.detectAppearance("dark"),"dark");
+  globalThis.config.runsInWidget=false;
+  assert.equal(await W.detectAppearance(),"light");
+  globalThis.Device.isUsingDarkAppearance=()=>true;
+  assert.equal(await W.detectAppearance(),"dark");
+  globalThis.Device.isUsingDarkAppearance=()=>{throw Error("unavailable")};
+  assert.equal(await W.detectAppearance("dark"),"dark");
 });
