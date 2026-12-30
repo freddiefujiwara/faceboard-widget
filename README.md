@@ -15,8 +15,8 @@ Use these exact names.
 
 | Script name | Code |
 | --- | --- |
-| FaceboardWidgetLoader | [Copy code](https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/FaceboardWidgetLoader.js) |
-| FaceboardWidgetSetup | [Copy code](https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/FaceboardWidgetSetup.js) |
+| FaceboardWidgetLoader | [Copy code](https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/scriptable/FaceboardWidgetLoader.js) |
+| FaceboardWidgetSetup | [Copy code](https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/scriptable/FaceboardWidgetSetup.js) |
 
 You do not need to install FaceboardWidget.js.
 
@@ -31,7 +31,7 @@ Use a URL that returns JSON in the supported format. The full URL is saved in Ke
 ### 4. Add the widget
 
 1. Touch and hold your iPhone home screen.
-2. Add a medium Scriptable widget.
+2. Add an extra large portrait Scriptable widget (or a large widget).
 3. Edit the widget and choose **FaceboardWidgetLoader**.
 
 Done. The loader downloads the latest widget code from GitHub.
@@ -45,7 +45,7 @@ iPhone → Loader → Client → Data source
 
 The client reads data from your server. It uses cached data when the server is offline. The loader updates the client automatically.
 
-The current display uses the original Statusboard data format. Board JSON and the new launcher are planned next.
+The widget displays Board JSON and 16 launcher icons. See the [feed specification](protocol/README.md).
 
 ## Development
 
@@ -53,4 +53,6 @@ The current display uses the original Statusboard data format. Board JSON and th
 npm test
 ```
 
-Tests use Scriptable API mocks. See [the original display design](DESIGN.md) for the current data format.
+Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your shell and run `npm run test:live`. Actual iPhone drawing and launching still need a device test. See the [feed specification](protocol/README.md).
+
+Sample icons: [Twemoji](https://github.com/twitter/twemoji), copyright Twitter, Inc. and other contributors, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

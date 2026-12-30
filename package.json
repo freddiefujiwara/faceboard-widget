@@ -1,1 +1,1 @@
-{"description":"Faceboard Widget — a Scriptable home-screen widget","name":"faceboard-widget","private":true,"scripts":{"test":"node tests/run.mjs"}}
+{"name":"faceboard-widget","private":true,"description":"AI-ready home screen widget","scripts":{"test":"node --experimental-test-coverage --test --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/*.test.mjs","test:live":"node --test tests/live-feed.integration.mjs"}}
