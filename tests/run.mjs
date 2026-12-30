@@ -9,7 +9,7 @@ import { appendFileSync } from "node:fs";
 
 const result = spawnSync(
   process.execPath,
-  ["--experimental-test-coverage", "--test", "tests/statusboard.test.mjs"],
+  ["--experimental-test-coverage", "--test", "tests/faceboard-widget.test.mjs"],
   { encoding: "utf8" }
 );
 
@@ -17,7 +17,7 @@ const output = `${result.stdout || ""}${result.stderr || ""}`;
 process.stdout.write(output);
 
 // The coverage table rows look like:
-//   StatusBoard.js | 100.00 | 95.00 | 100.00 |
+//   FaceboardWidget.js | 100.00 | 95.00 | 100.00 |
 const rows = output
   .split("\n")
   .filter((line) => line.includes("|") && /%|\d+\.\d+/.test(line))
@@ -42,7 +42,7 @@ if (rows.length > 0) {
 // Coverage gate: every source file must appear in the table with
 // 100% line and function coverage and at least 99% branch
 // coverage, so coverage cannot silently regress.
-const EXPECTED = ["StatusBoard.js", "StatusBoardLoader.js", "StatusBoardSetup.js"];
+const EXPECTED = ["FaceboardWidget.js", "FaceboardWidgetLoader.js", "FaceboardWidgetSetup.js"];
 let gateFailed = false;
 for (const file of EXPECTED) {
   const row = rows.find((line) => line.startsWith(file));

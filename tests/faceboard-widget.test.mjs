@@ -1,5 +1,5 @@
-// Unit tests for the pure logic in StatusBoard.js.
-// Run with: node --test tests/statusboard.test.mjs
+// Unit tests for the pure logic in FaceboardWidget.js.
+// Run with: node --test tests/faceboard-widget.test.mjs
 // All data here is dummy data (no real names, amounts, or times).
 
 import { test } from "node:test";
@@ -20,7 +20,7 @@ const {
   addText, addBadge, addCard, addDivider, headerLine, buildMedium, buildSmall,
   cachePath, readCache, writeCache, readToken, loadDisplayData,
 } =
-  require("../StatusBoard.js");
+  require("../FaceboardWidget.js");
 
 // Dummy payload in the statusboard-gas response shape.
 const DUMMY = {
@@ -537,13 +537,13 @@ test("apiUrl appends the encoded token and a cache-busting timestamp", () => {
 test("setup script saves the token under the same Keychain key", () => {
   assert.equal(KEYCHAIN_KEY, "STATUSBOARD_TOKEN");
   const setup = readFileSync(
-    new URL("../StatusBoardSetup.js", import.meta.url),
+    new URL("../FaceboardWidgetSetup.js", import.meta.url),
     "utf8"
   );
   assert.ok(setup.includes(`const KEYCHAIN_KEY = "${KEYCHAIN_KEY}";`));
   assert.ok(setup.includes("Keychain.set(KEYCHAIN_KEY, token)"));
   // The widget reads the token from the Keychain, never from a literal.
-  const widget = readFileSync(new URL("../StatusBoard.js", import.meta.url), "utf8");
+  const widget = readFileSync(new URL("../FaceboardWidget.js", import.meta.url), "utf8");
   assert.ok(widget.includes("Keychain.get(KEYCHAIN_KEY)"));
   assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
 });
@@ -1021,10 +1021,10 @@ async function runWidgetEntry({ family, runsInWidget, token, fetched, cacheConte
     setWidget: (w) => { seen.widget = w; },
     complete: () => { seen.completed = true; },
   };
-  const path = require.resolve("../StatusBoard.js");
+  const path = require.resolve("../FaceboardWidget.js");
   delete require.cache[path];
   try {
-    require("../StatusBoard.js");
+    require("../FaceboardWidget.js");
     // Let the entry-point IIFE settle.
     for (let i = 0; i < 10 && !seen.completed; i++) {
       await new Promise((resolve) => setImmediate(resolve));
@@ -1109,13 +1109,13 @@ function loaderSandbox({ loadString, cacheExists, downloaded, runsInWidget }) {
 
 test("loader downloads, caches and imports the latest code", async () => {
   const { sandbox, seen } = loaderSandbox({
-    loadString: () => "// StatusBoard dummy code",
+    loadString: () => "// FaceboardWidget dummy code",
     cacheExists: false, downloaded: true, runsInWidget: true,
   });
-  await runScriptableFile("../StatusBoardLoader.js", sandbox);
-  assert.equal(seen.imported, "StatusBoardCached");
-  assert.equal(seen.written.path, "/docs/StatusBoardCached.js");
-  assert.ok(seen.written.text.includes("StatusBoard"));
+  await runScriptableFile("../FaceboardWidgetLoader.js", sandbox);
+  assert.equal(seen.imported, "FaceboardWidgetCached");
+  assert.equal(seen.written.path, "/docs/FaceboardWidgetCached.js");
+  assert.ok(seen.written.text.includes("FaceboardWidget"));
 });
 
 test("loader falls back to a not-yet-downloaded cache file", async () => {
@@ -1123,9 +1123,9 @@ test("loader falls back to a not-yet-downloaded cache file", async () => {
     loadString: () => { throw new Error("offline"); },
     cacheExists: true, downloaded: false, runsInWidget: true,
   });
-  await runScriptableFile("../StatusBoardLoader.js", sandbox);
-  assert.equal(seen.downloadedPath, "/docs/StatusBoardCached.js");
-  assert.equal(seen.imported, "StatusBoardCached");
+  await runScriptableFile("../FaceboardWidgetLoader.js", sandbox);
+  assert.equal(seen.downloadedPath, "/docs/FaceboardWidgetCached.js");
+  assert.equal(seen.imported, "FaceboardWidgetCached");
 });
 
 test("loader falls back to a downloaded cache on unexpected responses", async () => {
@@ -1134,8 +1134,8 @@ test("loader falls back to a downloaded cache on unexpected responses", async ()
       loadString: () => bad,
       cacheExists: true, downloaded: true, runsInWidget: true,
     });
-    await runScriptableFile("../StatusBoardLoader.js", sandbox);
-    assert.equal(seen.imported, "StatusBoardCached");
+    await runScriptableFile("../FaceboardWidgetLoader.js", sandbox);
+    assert.equal(seen.imported, "FaceboardWidgetCached");
     assert.equal(seen.downloadedPath, null);
   }
 });
@@ -1145,16 +1145,16 @@ test("loader shows an error widget when there is no cache", async () => {
     loadString: () => { throw new Error("offline"); },
     cacheExists: false, downloaded: true, runsInWidget: true,
   });
-  await runScriptableFile("../StatusBoardLoader.js", inWidget.sandbox);
+  await runScriptableFile("../FaceboardWidgetLoader.js", inWidget.sandbox);
   assert.ok(inWidget.seen.widget);
   assert.equal(inWidget.seen.completed, true);
-  assert.ok(collectTexts(inWidget.seen.widget).includes("StatusBoard"));
+  assert.ok(collectTexts(inWidget.seen.widget).includes("FaceboardWidget"));
 
   const inApp = loaderSandbox({
     loadString: () => { throw new Error("offline"); },
     cacheExists: false, downloaded: true, runsInWidget: false,
   });
-  await runScriptableFile("../StatusBoardLoader.js", inApp.sandbox);
+  await runScriptableFile("../FaceboardWidgetLoader.js", inApp.sandbox);
   assert.equal(inApp.seen.widget, null);
   assert.equal(inApp.seen.completed, true);
 });
@@ -1190,7 +1190,7 @@ test("setup saves a pasted token, trimmed, overwriting the old one", async () =>
   const { sandbox, seen } = setupSandbox({
     alreadySet: true, choices: [0, 0], fieldValue: "  dummy-token  ",
   });
-  await runScriptableFile("../StatusBoardSetup.js", sandbox);
+  await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
   assert.deepEqual(seen.saved, { key: "STATUSBOARD_TOKEN", value: "dummy-token" });
   assert.ok(seen.alerts[0].message.includes("保存済み"));
   assert.equal(seen.alerts[1].title, "保存しました");
@@ -1201,7 +1201,7 @@ test("setup does nothing when cancelled", async () => {
   const { sandbox, seen } = setupSandbox({
     alreadySet: false, choices: [-1], fieldValue: "dummy-token",
   });
-  await runScriptableFile("../StatusBoardSetup.js", sandbox);
+  await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
   assert.equal(seen.saved, null);
   assert.equal(seen.alerts.length, 1);
   assert.ok(seen.alerts[0].message.includes("貼り付けて"));
@@ -1213,7 +1213,7 @@ test("setup refuses an empty token", async () => {
     const { sandbox, seen } = setupSandbox({
       alreadySet: false, choices: [0, 0], fieldValue,
     });
-    await runScriptableFile("../StatusBoardSetup.js", sandbox);
+    await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
     assert.equal(seen.saved, null);
     assert.equal(seen.alerts[1].title, "保存しませんでした");
     assert.equal(seen.completed, true);

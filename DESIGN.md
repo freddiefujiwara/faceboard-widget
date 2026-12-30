@@ -1,8 +1,8 @@
-# StatusBoard 設計書
+# FaceboardWidget 設計書
 
 作成: 2026-12-17 /shortcuts
-状態: モック表示を実機（Medium）に設置済み。本体 `StatusBoard.js` と
-自動取得ローダー `StatusBoardLoader.js`（mainから取得、失敗時はキャッシュ）＋
+状態: モック表示を実機（Medium）に設置済み。本体 `FaceboardWidget.js` と
+自動取得ローダー `FaceboardWidgetLoader.js`（mainから取得、失敗時はキャッシュ）＋
 Nodeテストをこのリポジトリで管理する。実データ化は未着手で、
 集約役の `statusboard-gas` は未作成。本書はその設計である。
 
@@ -28,7 +28,7 @@ Nodeテストをこのリポジトリで管理する。実データ化は未着�
 ## 全体構成
 
 ```
-[Scriptableウィジェット StatusBoard]
+[Scriptableウィジェット FaceboardWidget]
         |  GET 1回（トークンはKeychain）
         v
 [statusboard-gas（集約GAS・新規）]
@@ -289,7 +289,7 @@ Instagram DM・Threads返信）の未読を合算し、アプリアイコンの
 ## 段階計画
 
 1. モック表示の実機確認（済み。Medium設置、タップ遷移確認済み）
-2. ローダー経由の表示確認（StatusBoardLoader配置とScript切り替え、本人作業）
+2. ローダー経由の表示確認（FaceboardWidgetLoader配置とScript切り替え、本人作業）
 3. v1: statusboard-gas新規作成＋予定・天気・健康。
    calendar-gas／weather-gas／health-gasへの要約アクション追加を含む。
    トークンのKeychain保存まで通す。

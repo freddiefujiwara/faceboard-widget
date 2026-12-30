@@ -1,10 +1,10 @@
 // Variables used by Scriptable.
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: magic;
-// StatusBoardLoader — place this file once in the Scriptable folder
+// FaceboardWidgetLoader — place this file once in the Scriptable folder
 // in iCloud Drive and point the home-screen widget at it.
 //
-// On each run it downloads the latest StatusBoard.js from the main
+// On each run it downloads the latest FaceboardWidget.js from the main
 // branch of the public GitHub repository below, saves it as a cache
 // file, and executes that downloaded code. Merging a pull request is
 // therefore the deploy step. If the download fails, the cached copy
@@ -13,14 +13,14 @@
 // appended so a CDN cache cannot serve a stale copy.
 
 const SOURCE_URL =
-  "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/StatusBoard.js";
-const CACHE_NAME = "StatusBoardCached";
+  "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/FaceboardWidget.js";
+const CACHE_NAME = "FaceboardWidgetCached";
 
 async function fetchLatest() {
   const req = new Request(`${SOURCE_URL}?t=${Date.now()}`);
   req.timeoutInterval = 5;
   const code = await req.loadString();
-  if (!code || !code.includes("StatusBoard")) {
+  if (!code || !code.includes("FaceboardWidget")) {
     throw new Error("unexpected response");
   }
   return code;
@@ -31,7 +31,7 @@ function errorWidget(message) {
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  const title = w.addText("StatusBoard");
+  const title = w.addText("FaceboardWidget");
   title.font = Font.mediumSystemFont(13);
   title.textColor = Color.white();
   w.addSpacer(4);
@@ -61,7 +61,7 @@ try {
 }
 
 if (ready) {
-  // Executes the downloaded (or cached) StatusBoard code.
+  // Executes the downloaded (or cached) FaceboardWidget code.
   importModule(CACHE_NAME);
 } else {
   const w = errorWidget("最新版を取得できませんでした。通信状態を確認してください。");
