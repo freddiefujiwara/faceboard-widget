@@ -15,7 +15,7 @@ function validTarget(type, url) {
   if (type === "shortcut") return /^shortcuts:\/\/run-shortcut\?name=[^&#?]+$/i.test(url);
   if (type !== "app") return false;
   // Allow only the root Settings launcher, never a settings deep link.
-  if (/^app-prefs:\/\/$/i.test(url)) return true;
+  if (/^(?:app-)?prefs:root$/i.test(url)) return true;
   // No arbitrary script execution, local files, or system payment/call schemes.
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url);
   return !!scheme && !["http","https","javascript","file","data","scriptable","shortcuts","tel","sms","facetime","itms-services","prefs","app-prefs"].includes(scheme[1].toLowerCase());
