@@ -44,11 +44,11 @@ reference image, so the card numbers are a little smaller than
 the image to keep eight event lines and every card inside the
 height budget.
 
-The data is real: the widget makes one GET to the statusboard-gas
-aggregate API (its `/exec` URL is the `API_URL` constant in
-`FaceboardWidget.js`) and renders the sections it returns. A section
-that is `null` (source not wired up yet, or that source failed)
-reads "—" in place; empty-but-valid events show no line.
+The widget makes one GET to the configured HTTPS data source URL.
+It reads the JSON response and renders the sections it returns.
+A missing or null section shows "—". The current display still
+uses the original data format; the Board JSON and launcher feed
+will be added separately.
 
 ## How it works
 
@@ -63,51 +63,34 @@ reads "—" in place; empty-but-valid events show no line.
 - If the download fails (for example, offline), the loader runs the
   cached copy from the last successful run instead. If there is no
   cache yet, it shows an error widget.
-- Both downloads (the loader fetching `FaceboardWidget.js`, and the
-  widget fetching the aggregate API) append a timestamp query
-  (`?t=<milliseconds>`) so a CDN or HTTP cache cannot serve a stale
-  copy after a merge.
+- The loader adds a timestamp to get the latest code. Data requests
+  use the exact configured URL and send a no-cache request header.
 - The loader itself lives on the iPhone, so merging a change to
   `FaceboardWidgetLoader.js` does not update the device copy. Replace
   `FaceboardWidgetLoader.js` in the Scriptable folder in iCloud Drive
   with the new version from this repository once, by hand.
-- `FaceboardWidgetSetup.js` is a one-time setup script that saves the
-  statusboard-gas token into the Scriptable Keychain (see Setup).
-  It is not downloaded by the loader; place it on the iPhone once,
-  like the loader.
-- The widget reads the token from the Keychain (key
-  `STATUSBOARD_TOKEN`) and sends it as `?token=...` to the
-  aggregate API. The token itself is never in this repository.
-- The last successful JSON response is cached with FileManager
-  (`statusboard-last.json` in the Scriptable documents folder).
-  When the token is not set yet or the fetch fails, the widget
-  shows that cached copy with its `generatedAt` time next to the
-  date (for example `THU 18 ・ 12/18 7:05時点`). With no cache
-  either, every item reads "—" and the date line adds 未取得.
-
-## Migration from StatusBoard
-
-Replace the old loader with `FaceboardWidgetLoader.js` and select
-FaceboardWidgetLoader in the Scriptable widget settings. The old
-script names are no longer supported. The saved Keychain token stays
-the same, so you do not need to set it again.
+- `FaceboardWidgetSetup.js` lets you save or change the HTTPS
+  data source URL. It stores the full URL in the Scriptable
+  Keychain under `FACEBOARD_WIDGET_FEED_URL`. The URL is never
+  shown back or written to the cache.
+- The widget uses the last good JSON from
+  `faceboard-widget-last.json` in the Scriptable cache folder
+  if the configured data source is offline. Changing the URL
+  clears the old data cache.
 
 ## Setup
 
-1. Install Scriptable on the iPhone.
-2. Put `FaceboardWidgetLoader.js` and `FaceboardWidgetSetup.js` in the
-   Scriptable folder in iCloud Drive (once).
-3. Add a Scriptable widget to the home screen and set its script to
-   FaceboardWidgetLoader.
-4. Save the token: open the Scriptable app, run
-   `FaceboardWidgetSetup`, paste the statusboard-gas token you were
-   given separately into the input field, and tap 保存. The token
-   is stored only in the Keychain under `STATUSBOARD_TOKEN`; it is
-   not written to any file and is not shown back. Running
-   `FaceboardWidgetSetup` again overwrites the saved token (do that
-   when the token is rotated).
-5. The widget picks the token up on its next refresh and shows
-   real data. Until then it shows the cache, or "—" / 未取得.
+1. Install Scriptable on your iPhone.
+2. Copy `FaceboardWidgetLoader.js` and `FaceboardWidgetSetup.js`
+   to Scriptable.
+3. Run FaceboardWidgetSetup. Paste your full HTTPS data source
+   URL and tap 保存.
+4. Add a Scriptable widget and select FaceboardWidgetLoader.
+5. To change the URL later, run FaceboardWidgetSetup again.
+
+The old StatusBoard scripts and token setting are no longer used.
+If you used an older version, select the new loader and set your
+data source URL once.
 
 ## Tests
 
@@ -142,8 +125,7 @@ confirmed on the device.
 ## Notes
 
 - No secret information (tokens, magic links, device IDs) is kept in
-  this repository. The aggregate API's `/exec` URL is in
-  `FaceboardWidget.js`, but access still requires the Keychain token.
+  this repository. Data source URLs are stored only in Keychain.
 - The widget was previously kept in the
   [shortcuts](https://github.com/freddiefujiwara/shortcuts) repository
   as SuperWidget and moved here in December 2026.

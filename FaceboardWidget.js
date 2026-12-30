@@ -39,23 +39,16 @@
 //   and every card inside the height budget.
 //   Small = date / weather / one numbers line.
 //
-// Data: one GET to the statusboard-gas /exec endpoint below, with
-// the token read from the Scriptable Keychain (key
-// STATUSBOARD_TOKEN, saved once by FaceboardWidgetSetup.js). The token
-// itself is never in this repository. The last successful JSON is
-// cached on-device only; when the token is missing or the fetch
-// fails, the cached copy is shown with its generatedAt time, and
-// with no cache every item reads "—". A null section (source not
-// wired up yet, or that source failed) also reads "—".
+// Data: one GET to the HTTPS URL saved by FaceboardWidgetSetup.
+// The URL stays in the Scriptable Keychain. The last successful JSON
+// is cached on-device. A fetch failure falls back to the cache.
 // Pure logic (formatting, fallback choice) is exported for Node
 // tests. Drawing and the Keychain/Request/FileManager shell are
 // exported too and tested in Node with Scriptable API mocks;
 // on the device they run inside Scriptable.
 
-const API_URL =
-  "https://script.google.com/macros/s/AKfycbyngGfs0vCjwhU-v6EALKaU-HAoQA4CQl5EzwGyXS-fd_sMKpwPj-XtRmyfCHJldHwYfQ/exec";
-const KEYCHAIN_KEY = "STATUSBOARD_TOKEN";
-const CACHE_FILE = "statusboard-last.json";
+const KEYCHAIN_KEY = "FACEBOARD_WIDGET_FEED_URL";
+const CACHE_FILE = "faceboard-widget-last.json";
 
 // Shown when there is no live data and no cache: every section is
 // null, so every item renders as "—" (events included).
@@ -571,8 +564,12 @@ function nextRefreshDate(now) {
   return next;
 }
 
-function apiUrl(token, now = Date.now()) {
-  return `${API_URL}?token=${encodeURIComponent(token)}&t=${now}`;
+function normalizeFeedUrl(value) {
+  if (typeof value !== "string") return null;
+  const url = value.trim();
+  // No credentials in the authority, fragment, or whitespace. Keep query
+  // strings unchanged so signed data source URLs remain valid.
+  return /^https:\/\/(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?(?:[/?][^\s#\\]*)?$/i.test(url) ? url : null;
 }
 
 function addText(parent, text, size, color, weight) {
@@ -881,24 +878,23 @@ function writeCache(payload) {
   }
 }
 
-function readToken() {
+function readFeedUrl() {
   try {
     if (!Keychain.contains(KEYCHAIN_KEY)) return null;
-    const token = Keychain.get(KEYCHAIN_KEY);
-    return typeof token === "string" && token.trim() !== "" ? token.trim() : null;
+    return normalizeFeedUrl(Keychain.get(KEYCHAIN_KEY));
   } catch (e) {
     return null;
   }
 }
 
-// Fetch live data when a token is set; fall back to the cache on
-// any failure (no token, network error, ok:false, bad JSON).
+// Fetch the configured URL without changing its query string.
 async function loadDisplayData() {
   const cached = await readCache();
-  const token = readToken();
-  if (!token) return resolveDisplayData(null, cached);
+  const url = readFeedUrl();
+  if (!url) return resolveDisplayData(null, null);
   try {
-    const req = new Request(apiUrl(token));
+    const req = new Request(url);
+    req.headers = { "Cache-Control": "no-cache" };
     req.timeoutInterval = 10;
     const fetched = await req.loadJSON();
     if (isValidPayload(fetched)) writeCache(fetched);
@@ -910,14 +906,14 @@ async function loadDisplayData() {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
+    KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
     APP_LINKS, FONT, LAYOUT, THEME, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, headerParts, weatherLine, weatherParts, eventLines, rightTopCells, appIconLabel,
     smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
-    resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
+    resolveDisplayData, normalizeFeedUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, addCard, addDivider, headerLine, buildMedium, buildSmall,
-    cachePath, readCache, writeCache, readToken, loadDisplayData,
+    cachePath, readCache, writeCache, readFeedUrl, loadDisplayData,
   };
 }
 

@@ -11,14 +11,14 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const {
-  API_URL, KEYCHAIN_KEY, EMPTY_DATA,
+  KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, headerParts, weatherLine, weatherParts, eventLines, rightTopCells, appIconLabel,
   smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, THEME, formatSignedPercent, formatSignedCount,
   formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
-  resolveDisplayData, apiUrl, nextRefreshDate,
+  resolveDisplayData, normalizeFeedUrl, nextRefreshDate,
   addText, addBadge, addCard, addDivider, headerLine, buildMedium, buildSmall,
-  cachePath, readCache, writeCache, readToken, loadDisplayData,
+  cachePath, readCache, writeCache, readFeedUrl, loadDisplayData,
 } =
   require("../FaceboardWidget.js");
 
@@ -526,26 +526,24 @@ test("resolveDisplayData prefers live, then labelled cache, then empty", () => {
   );
 });
 
-test("apiUrl appends the encoded token and a cache-busting timestamp", () => {
-  assert.ok(API_URL.startsWith("https://script.google.com/macros/s/"));
-  assert.equal(
-    apiUrl("a b", 1234567890),
-    `${API_URL}?token=a%20b&t=1234567890`
-  );
+test("normalizeFeedUrl accepts HTTPS and preserves the query exactly", () => {
+  assert.equal(normalizeFeedUrl("  https://example.com/feed.json?key=a%20b  "),
+    "https://example.com/feed.json?key=a%20b");
+  assert.equal(normalizeFeedUrl("https://[::1]:443/feed"), "https://[::1]:443/feed");
+  for (const value of ["", "http://example.com", "https://", "https://user:pass@example.com", "https://example.com/#hash", "https://example.com/space here", null, 42]) {
+    assert.equal(normalizeFeedUrl(value), null);
+  }
 });
 
-test("setup script saves the token under the same Keychain key", () => {
-  assert.equal(KEYCHAIN_KEY, "STATUSBOARD_TOKEN");
-  const setup = readFileSync(
-    new URL("../FaceboardWidgetSetup.js", import.meta.url),
-    "utf8"
-  );
+test("setup and widget share the feed URL key and validation", () => {
+  assert.equal(KEYCHAIN_KEY, "FACEBOARD_WIDGET_FEED_URL");
+  const setup = readFileSync(new URL("../FaceboardWidgetSetup.js", import.meta.url), "utf8");
   assert.ok(setup.includes(`const KEYCHAIN_KEY = "${KEYCHAIN_KEY}";`));
-  assert.ok(setup.includes("Keychain.set(KEYCHAIN_KEY, token)"));
-  // The widget reads the token from the Keychain, never from a literal.
+  assert.ok(setup.includes("Keychain.set(KEYCHAIN_KEY, url)"));
   const widget = readFileSync(new URL("../FaceboardWidget.js", import.meta.url), "utf8");
   assert.ok(widget.includes("Keychain.get(KEYCHAIN_KEY)"));
-  assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
+  assert.ok(!widget.includes("script.google.com/macros/s/"));
+  assert.ok(!widget.includes("STATUSBOARD_TOKEN"));
 });
 
 test("nextRefreshDate aims at the next hourly JST slot, around the clock", () => {
@@ -896,8 +894,8 @@ test("pure logic branch edges", () => {
   assert.equal(generatedAtLabel({ generatedAt: "junk" }), null);
   assert.equal(parseCachedPayload(42), null);
   assert.equal(isValidPayload({ ok: true }), true);
-  // apiUrl default timestamp.
-  assert.ok(apiUrl("dummy").includes("token=dummy&t="));
+  // An unconfigured URL is invalid.
+  assert.equal(normalizeFeedUrl("dummy"), null);
 });
 
 // --- Keychain / FileManager / Request shell, via globals. ---
@@ -921,7 +919,7 @@ function mockFileManager({ exists = false, content = "", readThrows = false, wri
 }
 
 test("cachePath joins the cache directory and file name", () => {
-  assert.equal(cachePath(mockFileManager()), "/cache/statusboard-last.json");
+  assert.equal(cachePath(mockFileManager()), "/cache/faceboard-widget-last.json");
 });
 
 test("readCache returns the parsed payload, or null on any problem", async () => {
@@ -941,45 +939,45 @@ test("writeCache stores JSON and swallows write failures", () => {
   const fm = mockFileManager();
   globalThis.FileManager = { local: () => fm };
   writeCache(DUMMY);
-  assert.equal(fm.written.path, "/cache/statusboard-last.json");
+  assert.equal(fm.written.path, "/cache/faceboard-widget-last.json");
   assert.deepEqual(JSON.parse(fm.written.text), DUMMY);
   globalThis.FileManager = { local: () => mockFileManager({ writeThrows: true }) };
   writeCache(DUMMY); // must not throw
 });
 
-test("readToken trims, and returns null when missing or broken", () => {
-  globalThis.Keychain = { contains: () => true, get: () => "  dummy-token  " };
-  assert.equal(readToken(), "dummy-token");
+test("readFeedUrl trims, and returns null when missing or broken", () => {
+  globalThis.Keychain = { contains: () => true, get: () => "  https://example.com/feed.json?key=dummy  " };
+  assert.equal(readFeedUrl(), "https://example.com/feed.json?key=dummy");
   globalThis.Keychain = { contains: () => false, get: () => "x" };
-  assert.equal(readToken(), null);
+  assert.equal(readFeedUrl(), null);
   globalThis.Keychain = { contains: () => true, get: () => "   " };
-  assert.equal(readToken(), null);
+  assert.equal(readFeedUrl(), null);
   globalThis.Keychain = { contains: () => true, get: () => 42 };
-  assert.equal(readToken(), null);
+  assert.equal(readFeedUrl(), null);
   globalThis.Keychain = { contains: () => { throw new Error("locked"); } };
-  assert.equal(readToken(), null);
+  assert.equal(readFeedUrl(), null);
 });
 
 test("loadDisplayData prefers live data and caches it", async () => {
   const fm = mockFileManager({ exists: true, content: JSON.stringify({ ...DUMMY, generatedAt: "2030-01-01T07:00:00+09:00" }) });
   globalThis.FileManager = { local: () => fm };
-  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Keychain = { contains: () => true, get: () => "https://example.com/feed.json?key=dummy" };
   globalThis.Request = class {
-    constructor(url) { this.url = url; }
-    async loadJSON() { return DUMMY; }
+    constructor(url) { assert.equal(url, "https://example.com/feed.json?key=dummy"); }
+    async loadJSON() { assert.equal(this.headers["Cache-Control"], "no-cache"); return DUMMY; }
   };
   const display = await loadDisplayData();
   assert.equal(display.source, "live");
   assert.deepEqual(JSON.parse(fm.written.text), DUMMY);
 });
 
-test("loadDisplayData falls back to cache without a token or on failure", async () => {
+test("loadDisplayData falls back to cache only for a configured URL on failure", async () => {
   const cached = { ...DUMMY, generatedAt: "2030-01-01T07:00:00+09:00" };
   globalThis.FileManager = { local: () => mockFileManager({ exists: true, content: JSON.stringify(cached) }) };
   globalThis.Keychain = { contains: () => false, get: () => null };
-  assert.equal((await loadDisplayData()).source, "cache");
+  assert.equal((await loadDisplayData()).source, "empty");
 
-  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Keychain = { contains: () => true, get: () => "https://example.com/feed.json?key=dummy" };
   globalThis.Request = class { async loadJSON() { throw new Error("offline"); } };
   assert.equal((await loadDisplayData()).source, "cache");
 
@@ -987,7 +985,7 @@ test("loadDisplayData falls back to cache without a token or on failure", async 
   assert.equal((await loadDisplayData()).source, "cache");
 });
 
-test("loadDisplayData with no token and no cache is empty", async () => {
+test("loadDisplayData with no URL and no cache is empty", async () => {
   globalThis.FileManager = { local: () => mockFileManager({ exists: false }) };
   globalThis.Keychain = { contains: () => false, get: () => null };
   const display = await loadDisplayData();
@@ -1039,14 +1037,14 @@ async function runWidgetEntry({ family, runsInWidget, token, fetched, cacheConte
 
 test("entry point sets a small widget from live data", async () => {
   const seen = await runWidgetEntry({
-    family: "small", runsInWidget: true, token: "dummy-token",
+    family: "small", runsInWidget: true, token: "https://example.com/feed.json?key=dummy",
     fetched: DUMMY, cacheContent: null,
   });
   assert.ok(seen.widget);
   assert.equal(seen.completed, true);
 });
 
-test("entry point sets a medium widget from cache without a token", async () => {
+test("entry point sets a medium widget without a configured URL", async () => {
   const seen = await runWidgetEntry({
     family: "medium", runsInWidget: true, token: null,
     fetched: null, cacheContent: JSON.stringify(DUMMY),
@@ -1057,7 +1055,7 @@ test("entry point sets a medium widget from cache without a token", async () => 
 
 test("entry point presents medium in the app when fetch fails", async () => {
   const seen = await runWidgetEntry({
-    family: "medium", runsInWidget: false, token: "dummy-token",
+    family: "medium", runsInWidget: false, token: "https://example.com/feed.json?key=dummy",
     fetched: new Error("offline"), cacheContent: null,
   });
   assert.equal(seen.widget, null);
@@ -1159,8 +1157,8 @@ test("loader shows an error widget when there is no cache", async () => {
   assert.equal(inApp.seen.completed, true);
 });
 
-function setupSandbox({ alreadySet, choices, fieldValue }) {
-  const seen = { alerts: [], saved: null, completed: false };
+function setupSandbox({ alreadySet, choices, fieldValue, exists = true, removeThrows = false }) {
+  const seen = { alerts: [], saved: null, completed: false, removed: null };
   const queue = [...choices];
   class MockAlert {
     constructor() {
@@ -1168,7 +1166,7 @@ function setupSandbox({ alreadySet, choices, fieldValue }) {
       this.cancelActions = [];
       seen.alerts.push(this);
     }
-    addTextField(placeholder) { this.placeholder = placeholder; }
+    addSecureTextField(placeholder) { this.placeholder = placeholder; this.secure = true; }
     addAction(title) { this.actions.push(title); }
     addCancelAction(title) { this.cancelActions.push(title); }
     async presentAlert() { return queue.shift(); }
@@ -1181,25 +1179,29 @@ function setupSandbox({ alreadySet, choices, fieldValue }) {
       contains: () => alreadySet,
       set: (key, value) => { seen.saved = { key, value }; },
     },
+    FileManager: { local: () => ({ cacheDirectory: () => "/cache", joinPath: (a,b) => a + "/" + b, fileExists: () => exists, remove: (path) => { if (removeThrows) throw new Error("failed"); seen.removed = path; } }) },
     Script: { complete: () => { seen.completed = true; } },
   };
   return { sandbox, seen };
 }
 
-test("setup saves a pasted token, trimmed, overwriting the old one", async () => {
+test("setup saves a pasted URL, trimmed, overwriting the old one", async () => {
   const { sandbox, seen } = setupSandbox({
-    alreadySet: true, choices: [0, 0], fieldValue: "  dummy-token  ",
+    alreadySet: true, choices: [0, 0], fieldValue: "  https://example.com/feed.json?key=dummy  ",
   });
   await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
-  assert.deepEqual(seen.saved, { key: "STATUSBOARD_TOKEN", value: "dummy-token" });
-  assert.ok(seen.alerts[0].message.includes("保存済み"));
+  assert.deepEqual(seen.saved, { key: "FACEBOARD_WIDGET_FEED_URL", value: "https://example.com/feed.json?key=dummy" });
+  assert.ok(seen.alerts[0].message.includes("設定済み"));
+  assert.equal(seen.removed, "/cache/faceboard-widget-last.json");
+  assert.equal(seen.alerts[0].title, "配信URL");
+  assert.equal(seen.alerts[0].secure, true);
   assert.equal(seen.alerts[1].title, "保存しました");
   assert.equal(seen.completed, true);
 });
 
 test("setup does nothing when cancelled", async () => {
   const { sandbox, seen } = setupSandbox({
-    alreadySet: false, choices: [-1], fieldValue: "dummy-token",
+    alreadySet: false, choices: [-1], fieldValue: "https://example.com/feed.json?key=dummy",
   });
   await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
   assert.equal(seen.saved, null);
@@ -1208,8 +1210,8 @@ test("setup does nothing when cancelled", async () => {
   assert.equal(seen.completed, true);
 });
 
-test("setup refuses an empty token", async () => {
-  for (const fieldValue of ["", "   ", null]) {
+test("setup refuses invalid URLs", async () => {
+  for (const fieldValue of ["", "   ", null, "http://example.com", "https://user@example.com", "https://example.com/#fragment"]) {
     const { sandbox, seen } = setupSandbox({
       alreadySet: false, choices: [0, 0], fieldValue,
     });
@@ -1218,6 +1220,20 @@ test("setup refuses an empty token", async () => {
     assert.equal(seen.alerts[1].title, "保存しませんでした");
     assert.equal(seen.completed, true);
   }
+});
+
+test("setup saves a new URL when no cache exists", async () => {
+  const { sandbox, seen } = setupSandbox({ alreadySet: false, choices: [0, 0], fieldValue: "https://example.com/feed", exists: false });
+  await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
+  assert.deepEqual(seen.saved, { key: "FACEBOARD_WIDGET_FEED_URL", value: "https://example.com/feed" });
+  assert.equal(seen.removed, null);
+});
+
+test("setup refuses a changed source if its cache cannot be cleared", async () => {
+  const { sandbox, seen } = setupSandbox({ alreadySet: true, choices: [0, 0], fieldValue: "https://example.com/feed", removeThrows: true });
+  await runScriptableFile("../FaceboardWidgetSetup.js", sandbox);
+  assert.equal(seen.saved, null);
+  assert.equal(seen.alerts[1].title, "保存しませんでした");
 });
 
 test("more branch edges in pure logic and drawing", () => {
@@ -1247,7 +1263,7 @@ test("loadDisplayData survives a cache write failure on live data", async () => 
   globalThis.FileManager = {
     local: () => mockFileManager({ exists: false, writeThrows: true }),
   };
-  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Keychain = { contains: () => true, get: () => "https://example.com/feed.json?key=dummy" };
   globalThis.Request = class { async loadJSON() { return DUMMY; } };
   assert.equal((await loadDisplayData()).source, "live");
 });
