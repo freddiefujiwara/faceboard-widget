@@ -43,8 +43,6 @@ function validBoard(board) {
 }
 function validFeed(feed) {
   return !!feed && feed.version === 1 && validBoard(feed.board) &&
-    (feed.darkBoard === undefined || validBoard(feed.darkBoard)) &&
-    (feed.fallbackAppearance === undefined || ["light","dark"].includes(feed.fallbackAppearance)) &&
     (feed.boardUrl === undefined || httpsUrl(feed.boardUrl,true)) &&
     Array.isArray(feed.launchers) && feed.launchers.length === 16 &&
     feed.launchers.every(l => !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
@@ -162,62 +160,32 @@ function webTap(url) { return LOADER_URL+"?web="+encodeURIComponent(url); }
 function tapUrl(launcher) {
   return launcher.type==="web" ? webTap(launcher.url) : launcher.url;
 }
-// Use native dynamic colors for the widget chrome. Board images must be
-// generated for the selected appearance at refresh time.
-function appearanceOverride() {
-  const value = typeof args.widgetParameter === "string" ? args.widgetParameter.trim().toLowerCase() : "";
-  return ["light","dark"].includes(value) ? value : null;
-}
-async function detectAppearance(fallback = "light") {
-  if (!config.runsInWidget) {
-    try { return Device.isUsingDarkAppearance() ? "dark" : "light"; }
-    catch (_) { return fallback; }
-  }
-  // Device.isUsingDarkAppearance is not supported in widgets. Try a local
-  // WebView's CSS media query; use a bounded fallback if unavailable.
-  let timer, detected;
-  try {
-    const probe = async () => {
-      const web = new WebView();
-      await web.loadHTML('<meta name="color-scheme" content="light dark">');
-      return await web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : null");
-    };
-    const timeout = new Promise(resolve => { timer = Timer.schedule(1500,false,() => resolve(null)); });
-    detected = await Promise.race([probe(),timeout]);
-  } catch (_) { detected = null; }
-  finally { if (timer) timer.invalidate(); }
-  return ["light","dark"].includes(detected) ? detected : fallback;
-}
-function themeColor(light,dark,override) {
-  if (override) return new Color(override === "dark" ? dark : light);
+// Only the widget chrome follows the system. Board JSON is drawn as supplied.
+function themeColor(light,dark) {
   return Color.dynamic(new Color(light),new Color(dark));
 }
-function makeWidget(override=null) {
+function makeWidget() {
   const w=new ListWidget();
-  w.backgroundColor=themeColor("#E4EBEF","#172833",override);
+  w.backgroundColor=themeColor("#E4EBEF","#172833");
   w.setPadding(10,10,10,10);
   w.spacing=0;
   w.refreshAfterDate=new Date(Date.now()+15*60*1000);
   return w;
 }
 function notice(message) {
-  const override=appearanceOverride();
-  const w=makeWidget(override);
+  const w=makeWidget();
   w.url=SETUP_URL;
   w.addSpacer();
-  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=themeColor("#314D60","#D6E5EC",override); text.centerAlignText();
+  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=themeColor("#314D60","#D6E5EC"); text.centerAlignText();
   w.addSpacer();
   return w;
 }
 async function buildWidget(feed,layout) {
   if(!layout) return notice("大きいウィジェットを選択してください");
-  const override=appearanceOverride();
-  const w=makeWidget(override);
+  const w=makeWidget();
   w.setPadding(layout.padding,layout.padding,layout.padding,layout.padding);
-  const appearance=override || (feed.darkBoard ? await detectAppearance(feed.fallbackAppearance) : "light");
-  const board=appearance === "dark" ? (feed.darkBoard || feed.board) : feed.board;
-  const top=w.addImage(drawBoard(board));
-  top.imageSize=fitBoard(board,layout.width,layout.boardHeight);
+  const top=w.addImage(drawBoard(feed.board));
+  top.imageSize=fitBoard(feed.board,layout.width,layout.boardHeight);
   top.centerAlignImage();
   if(feed.boardUrl) top.url=webTap(feed.boardUrl);
   w.addSpacer(layout.boardGap);
@@ -238,7 +206,7 @@ async function buildWidget(feed,layout) {
       if(icons[idx]){
         const icon=iconRow.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
       }else{
-        const fallback=iconRow.addText("●");fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2",override);fallback.centerAlignText();
+        const fallback=iconRow.addText("●");fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
       }
       iconRow.addSpacer();
       cell.addSpacer(4);
@@ -246,7 +214,7 @@ async function buildWidget(feed,layout) {
       labelRow.layoutHorizontally();labelRow.centerAlignContent();labelRow.spacing=0;
       labelRow.size=new Size(cellWidth,layout.font+4);
       labelRow.addSpacer();
-      const label=labelRow.addText(l.name);label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC",override);label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
+      const label=labelRow.addText(l.name);label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
       labelRow.addSpacer();
       cell.addSpacer();
       if(col!==3) r.addSpacer(layout.gap);
@@ -279,4 +247,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,appearanceOverride,detectAppearance,themeColor,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,themeColor,buildWidget,main};
