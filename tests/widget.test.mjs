@@ -19,7 +19,9 @@ test("three launcher types, URL security and magic-link fragments",()=>{
   assert.ok(W.validTarget("web","https://a/#magic=abc"));
   assert.equal(W.validTarget("web","file://x"),false);
   for(const u of ["scriptable:///run/evil","shortcuts://run-shortcut?name=x","file://x","https://a","tel://1","no-scheme","comgooglemaps:// x",null,"x".repeat(2049)])assert.equal(W.validTarget("app",u),false);
-  assert.ok(W.validTarget("app","comgooglemaps://"));\n  assert.ok(W.validTarget("app","App-prefs://"));\n  for(const u of ["app-prefs://root=General","app-prefs://?root=General","prefs://","app-prefs://privacy","app-prefs:root=General"])assert.equal(W.validTarget("app",u),false);
+  assert.ok(W.validTarget("app","comgooglemaps://"));
+  assert.ok(W.validTarget("app","App-prefs://"));
+  for(const u of ["app-prefs://root=General","app-prefs://?root=General","prefs://","app-prefs://privacy","app-prefs:root=General"])assert.equal(W.validTarget("app",u),false);
   assert.ok(W.validTarget("shortcut","shortcuts://run-shortcut?name=Demo%20Menu"));
   assert.equal(W.validTarget("shortcut","shortcuts://run-shortcut?name=x&input=y"),false);
   assert.equal(W.validTarget("other","comgooglemaps://"),false);
