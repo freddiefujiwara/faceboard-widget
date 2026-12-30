@@ -13,7 +13,7 @@
 // appended so a CDN cache cannot serve a stale copy.
 
 const SOURCE_URL =
-  "https://raw.githubusercontent.com/freddiefujiwara/statusboard/main/StatusBoard.js";
+  "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/StatusBoard.js";
 const CACHE_NAME = "StatusBoardCached";
 
 async function fetchLatest() {
