@@ -1,4 +1,4 @@
-# statusboard
+# Faceboard Widget
 
 StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium
