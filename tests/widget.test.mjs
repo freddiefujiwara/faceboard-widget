@@ -56,7 +56,7 @@ class DrawContext{
 class Stack{
   constructor(){this.children=[]}
   addStack(){const s=new Stack();this.children.push(s);return s}
-  layoutHorizontally(){this.axis="h"}layoutVertically(){this.axis="v"}centerAlignContent(){}setPadding(){}
+  layoutHorizontally(){this.axis="h"}layoutVertically(){this.axis="v"}centerAlignContent(){}setPadding(...p){this.padding=p}
   addSpacer(n){this.children.push({gap:n})}
   addImage(i){const o={image:i,centerAlignImage(){}};this.children.push(o);return o}
   addText(t){const o={text:t,centerAlignText(){}};this.children.push(o);return o}
@@ -94,9 +94,17 @@ test("real Board JSON sample renders plus all static shapes at scale",()=>{
   globalThis.Image.fromData=()=>{throw Error("bad image")};assert.deepEqual(W.drawBoard(b).ops.map(x=>x[0]),["rect","line","text"]);
   assert.equal(W.fitBoard(feed.board,200,200).width,200);
   assert.equal(W.layoutFor("medium",440),null);
-  assert.equal(W.layoutFor("extraLargePortrait",1000).width,344);
+  assert.equal(W.layoutFor("extraLargePortrait",1000).width,360);
   assert.equal(W.layoutFor("large",100).width,180);
   assert.ok(W.layoutFor("extraLarge",440));
+  const smaller=W.layoutFor("extraLargePortrait",402);
+  assert.equal(smaller.width,322);
+  assert.ok(smaller.cellHeight<88&&smaller.iconSize<52);
+  const compact=W.layoutFor("large",440);
+  assert.equal(compact.width,344);
+  assert.equal(compact.cellHeight,43);
+  assert.equal(compact.boardGap,4);
+  assert.equal(compact.padding,10);
 });
 test("cache, data and icons handle offline or invalid sources",async()=>{
   mocks();assert.equal(W.readFeedUrl(),"https://example.com/feed?token=demo");
@@ -126,7 +134,16 @@ test("entry point constructs 4 by 4 with each tap target; no auto launches",asyn
   const cells=rows.flatMap(x=>x.children.filter(c=>c instanceof Stack));
   assert.deepEqual(cells.map(x=>x.url),feed.launchers.map(W.tapUrl));
   const layout=W.layoutFor("extraLargePortrait",440);
-  assert.equal(layout.width,344);
+  assert.equal(layout.width,360);
+  assert.equal(layout.cellHeight,88);
+  assert.equal(layout.iconSize,52);
+  assert.equal(layout.font,12);
+  assert.deepEqual(widget.padding,[6,6,6,6]);
+  assert.equal(widget.children[1].gap,12);
+  assert.equal(widget.children[0].imageSize.width,360);
+  const total=widget.children[0].imageSize.height+layout.boardGap+4*layout.cellHeight+3*layout.gap+2*layout.padding;
+  assert.ok(total>=590&&total<=610);
+  for(const cell of cells) assert.equal(cell.size.height,88);
   for(const row of rows){
     assert.equal(row.spacing,0);
     assert.equal(row.children[0].gap,undefined);
