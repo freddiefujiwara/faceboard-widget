@@ -13,7 +13,7 @@
 // appended so a CDN cache cannot serve a stale copy.
 
 const SOURCE_URL =
-  "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/FaceboardWidget.js";
+  "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/scriptable/FaceboardWidget.js";
 const CACHE_NAME = "FaceboardWidgetCached";
 
 async function fetchLatest() {
@@ -46,24 +46,30 @@ const fm = FileManager.iCloud();
 const cachePath = fm.joinPath(fm.documentsDirectory(), CACHE_NAME + ".js");
 
 let ready = false;
+// Web taps should not wait for GitHub when a client is already cached.
+const cachedFirst = !config.runsInWidget && typeof args.queryParameters.web === "string";
 try {
-  const code = await fetchLatest();
-  fm.writeString(cachePath, code);
-  ready = true;
+  if (cachedFirst && fm.fileExists(cachePath)) {
+    if (!fm.isFileDownloaded(cachePath)) await fm.downloadFileFromiCloud(cachePath);
+    ready = true;
+  } else {
+    const code = await fetchLatest();
+    fm.writeString(cachePath, code);
+    ready = true;
+  }
 } catch (e) {
-  // Offline or GitHub unreachable: fall back to the cached copy.
   if (fm.fileExists(cachePath)) {
-    if (!fm.isFileDownloaded(cachePath)) {
-      await fm.downloadFileFromiCloud(cachePath);
-    }
+    if (!fm.isFileDownloaded(cachePath)) await fm.downloadFileFromiCloud(cachePath);
     ready = true;
   }
 }
 
 if (ready) {
   // Executes the downloaded (or cached) FaceboardWidget code.
-  importModule(CACHE_NAME);
-} else {
+  try { await importModule(CACHE_NAME).main(); }
+  catch (_) { ready = false; }
+}
+if (!ready) {
   const w = errorWidget("最新版を取得できませんでした。通信状態を確認してください。");
   if (config.runsInWidget) {
     Script.setWidget(w);
