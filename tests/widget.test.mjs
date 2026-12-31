@@ -836,3 +836,55 @@ test("no mixed scheme: board, grid, labels and native chrome agree",async()=>{
   }
   assert.equal(checked,48);
 });
+
+test("gridLines:false removes only the separator lines, from the feed",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const launchers=["One","Two","Three","Four"].map(name=>(
+    {name,type:"app",url:"demoapp://",icon:"https://example.com/i.png"}));
+  for(const type of ["icon-grid","text-grid"]){
+    const base={version:1,theme:"dark",slots:[
+      {type,columns:2,weight:770,launchers}]};
+    const explicit={version:1,theme:"dark",slots:[
+      {type,columns:2,weight:770,gridLines:true,launchers}]};
+    const off={version:1,theme:"dark",slots:[
+      {type,columns:2,weight:770,gridLines:false,launchers}]};
+    for(const f of [base,explicit,off])assert.equal(W.validFeed(f),true);
+    const icons=launchers.map(()=>({bitmap:"i"}));
+    const sepCount=f=>W.composeSlots(f,layout,icons).board.objects
+      .filter(o=>/sep\d+$/.test(o.id)).length;
+    // Omitted keeps the lines, as before; true is the same.
+    assert.equal(sepCount(base),2,type);
+    assert.equal(sepCount(explicit),2,type);
+    assert.equal(sepCount(off),0,type);
+    // Nothing else moves: same objects minus the separators, same
+    // regions, same palette, same icon extras.
+    const withLines=W.composeSlots(base,layout,icons);
+    const without=W.composeSlots(off,layout,icons);
+    assert.deepEqual(without.board.objects,
+      withLines.board.objects.filter(o=>!/sep\d+$/.test(o.id)),type);
+    assert.deepEqual(without.regions.map(r=>[r.x,r.y,r.w,r.h]),
+      withLines.regions.map(r=>[r.x,r.y,r.w,r.h]),type);
+    assert.deepEqual(without.extras,withLines.extras,type);
+    assert.equal(without.palette,withLines.palette,type);
+    // Cell tap targets and sizes are unchanged.
+    const cellsOf=async f=>{
+      const w=await W.buildWidget(f,layout);
+      return w.children[0].children[1].children[0].children
+        .flatMap(r=>r.children.filter(c=>c instanceof Stack));
+    };
+    const onCells=await cellsOf(base),offCells=await cellsOf(off);
+    assert.deepEqual(offCells.map(c=>[c.url,c.size.width,c.size.height]),
+      onCells.map(c=>[c.url,c.size.width,c.size.height]),type);
+    assert.deepEqual(offCells.map(c=>c.url),
+      launchers.map(()=>"demoapp://"),type);
+  }
+  // Malformed or misplaced gridLines rejects the feed.
+  for(const slot of [
+    {type:"icon-grid",columns:2,gridLines:"false",launchers},
+    {type:"text-grid",columns:2,gridLines:0,launchers},
+    {type:"board",board:feed.slots[0].board,gridLines:false},
+    {type:"text",text:"x",gridLines:false}]){
+    assert.equal(W.validFeed({version:1,slots:[slot]}),false,slot.type);
+  }
+});

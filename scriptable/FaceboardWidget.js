@@ -50,8 +50,11 @@ function validBoard(board) {
 // the table, and boards without a palette, keep their own colors.
 // So one drawing serves both appearances instead of shipping a
 // light board and a dark board.
-//   {type:"icon-grid", launchers:[...], columns?, weight?}
-//   {type:"text-grid", launchers:[...], columns?, weight?}
+//   {type:"icon-grid", launchers:[...], columns?, gridLines?, weight?}
+//   {type:"text-grid", launchers:[...], columns?, gridLines?, weight?}
+// gridLines is optional and defaults to true (separator lines
+// between cells, as before); a feed sets gridLines:false to draw
+// the grid without lines. Nothing else about the cells changes.
 //   {type:"text", text:"...", url?, weight?}
 // Slots stack vertically by default, or horizontally with
 // direction:"horizontal". weight shares the main axis (default 1).
@@ -107,6 +110,9 @@ function validSlot(slot) {
       (slot.url !== undefined &&
         (!["board","text"].includes(slot.type) || !validSlotUrl(slot.url)))) return false;
   if (slot.palette !== undefined && slot.type !== "board") return false;
+  if (slot.gridLines !== undefined &&
+      (!["icon-grid","text-grid"].includes(slot.type) ||
+       typeof slot.gridLines !== "boolean")) return false;
   switch (slot.type) {
     case "board": return validBoard(slot.board) && validPalette(slot.palette);
     case "icon-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,true);
@@ -394,8 +400,10 @@ function composeSlots(feed,layout,icons,darkAppearance) {
     } else {
       const cols=slot.columns || 4, rows=Math.ceil(slot.launchers.length/cols);
       const cellW=region.w/cols, rowH=region.h/rows;
-      for (let i=1;i<cols;i++) objects.push({id:prefix+"vsep"+i,type:"rect",x:region.x+i*cellW-1,y:region.y,w:2,h:region.h,color:palette.separator});
-      for (let i=1;i<rows;i++) objects.push({id:prefix+"hsep"+i,type:"rect",x:region.x,y:region.y+i*rowH-1,w:region.w,h:2,color:palette.separator});
+      if (slot.gridLines !== false) {
+        for (let i=1;i<cols;i++) objects.push({id:prefix+"vsep"+i,type:"rect",x:region.x+i*cellW-1,y:region.y,w:2,h:region.h,color:palette.separator});
+        for (let i=1;i<rows;i++) objects.push({id:prefix+"hsep"+i,type:"rect",x:region.x,y:region.y+i*rowH-1,w:region.w,h:2,color:palette.separator});
+      }
       const labelFont=gridFont(slot.launchers,cellW,slot.type === "text-grid" ? 34 : 24);
       slot.launchers.forEach((l,index)=>{
         const col=index%cols,row=Math.floor(index/cols);

@@ -45,8 +45,13 @@ GET an HTTPS URL. The response is JSON.
     appearance cannot be read, so at widget refresh the dark table
     is applied; the light table appears in in-app preview, or
     everywhere under theme:"light".
-  - icon-grid: {type:"icon-grid", launchers:[...], columns?}
-  - text-grid: {type:"text-grid", launchers:[...], columns?}
+  - icon-grid: {type:"icon-grid", launchers:[...], columns?, gridLines?}
+  - text-grid: {type:"text-grid", launchers:[...], columns?, gridLines?}
+    gridLines is optional and defaults to true: separator lines
+    between cells. Set "gridLines":false in the feed to draw the
+    grid without lines; icons, labels, positions, colors and tap
+    targets are unchanged. A non-boolean value, or gridLines on a
+    non-grid slot, rejects the feed.
   - text: {type:"text", text:"...", url?}
 - board/text slot url: optional tap target for the whole slot, with
   the same forms as a launcher url (HTTPS URL, native app URL scheme,
