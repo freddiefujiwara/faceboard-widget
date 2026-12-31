@@ -313,3 +313,79 @@ test("low-stimulation palette does not alter the supplied Board JSON",async()=>{
   const untargeted=await W.buildWidget(f,layout);
   assert.equal(untargeted.url,undefined);
 });
+
+test("explicit slot combinations: board only, horizontal boards, board+icon-grid, text-grid only, system theme",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+
+  // A single board slot fills the whole widget.
+  const boardOnly={version:1,slots:[{type:"board",board:feed.board,url:"https://example.com/board"}]};
+  assert.equal(W.validFeed(boardOnly),true);
+  const bw=await W.buildWidget(boardOnly,layout);
+  const bOuter=bw.children[0].children[1];
+  assert.equal(bOuter.axis,"v");assert.equal(bOuter.children.length,1);
+  assert.equal(bOuter.children[0].size.width,337.5);
+  assert.equal(bOuter.children[0].size.height,600);
+  assert.equal(bOuter.children[0].backgroundImage.size.width,675);
+  assert.equal(bOuter.children[0].backgroundImage.size.height,1200);
+  assert.equal(bOuter.children[0].url,W.webTap("https://example.com/board"));
+  assert.deepEqual(W.composeSlots(boardOnly,layout,[]).regions.map(r=>[r.x,r.y,r.w,r.h]),[[0,0,675,1200]]);
+
+  // Two boards side by side with direction:"horizontal".
+  const sideBoards={version:1,direction:"horizontal",slots:[
+    {type:"board",board:feed.board,weight:1},
+    {type:"board",board:feed.board,url:"https://example.com/right",weight:1}]};
+  assert.equal(W.validFeed(sideBoards),true);
+  assert.equal(W.feedDirection(sideBoards),"horizontal");
+  const sw=await W.buildWidget(sideBoards,W.layoutFor("extraLarge",440));
+  const sOuter=sw.children[0].children[1];
+  assert.equal(sOuter.axis,"h");assert.equal(sOuter.children.length,2);
+  assert.equal(sOuter.children[0].size.width,sOuter.children[1].size.width);
+  assert.equal(sOuter.children[0].url,undefined);
+  assert.equal(sOuter.children[1].url,W.webTap("https://example.com/right"));
+  assert.deepEqual(
+    W.composeSlots(sideBoards,W.layoutFor("extraLarge",440),[]).regions.map(r=>[r.x,r.y,r.w,r.h]),
+    [[0,0,600,675],[600,0,600,675]]);
+
+  // Slots form: board on top, icon-grid below.
+  const boardIcons={version:1,slots:[
+    {type:"board",board:feed.board,weight:430},
+    {type:"icon-grid",launchers:feed.launchers.map(l=>({...l,icon:"https://example.com/i.png"})),columns:4,weight:770}]};
+  assert.equal(W.validFeed(boardIcons),true);
+  const iw=await W.buildWidget(boardIcons,layout);
+  const iOuter=iw.children[0].children[1];
+  assert.equal(iOuter.children.length,2);
+  assert.equal(iOuter.children[0].size.height,215);
+  const iCells=iOuter.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.equal(iCells.length,16);
+  assert.deepEqual(iCells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.ok(iCells.every(c=>c.backgroundImage.ops.some(x=>x[0]==="image")));
+
+  // A text-grid alone, without any board.
+  const textGridOnly={version:1,slots:[{type:"text-grid",launchers:feed.launchers,columns:4}]};
+  assert.equal(W.validFeed(textGridOnly),true);
+  const tw=await W.buildWidget(textGridOnly,layout);
+  const tOuter=tw.children[0].children[1];
+  assert.equal(tOuter.children.length,1);
+  const tCells=tOuter.children[0].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.equal(tCells.length,16);
+  assert.deepEqual(tCells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  for(const [index,cell] of tCells.entries()){
+    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===feed.launchers[index].name));
+    assert.ok(cell.backgroundImage.ops.every(x=>x[0]!=="image"));
+  }
+
+  // Explicit theme:"system" in slots form uses the system palette, no dimming.
+  const systemFeed={version:1,theme:"system",slots:[
+    {type:"board",board:feed.board,weight:430},
+    {type:"text-grid",launchers:feed.launchers,columns:4,weight:770}]};
+  assert.equal(W.validFeed(systemFeed),true);
+  assert.equal(W.feedTheme(systemFeed),"system");
+  const composed=W.composeSlots(systemFeed,layout,[]);
+  assert.equal(composed.palette.dim,false);
+  assert.equal(composed.board.objects[0].color,"#172833");
+  assert.ok(composed.board.objects.every(o=>!o.id.endsWith("dim")));
+  assert.ok(composed.board.objects.filter(o=>o.id.includes("launcher")).every(o=>o.color==="#D6E5EC"));
+  const yw=await W.buildWidget(systemFeed,layout);
+  assert.equal(yw.backgroundColor.hex,"#172833");
+});
