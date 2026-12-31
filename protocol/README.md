@@ -2,7 +2,7 @@
 
 GET an HTTPS URL. The response is JSON.
 
-## Slots (current form)
+## Slots
 
 - version: 1
 - direction: optional, "vertical" (default) or "horizontal"
@@ -39,15 +39,4 @@ Two boards side by side: direction:"horizontal" with two board slots.
 Grid only, text only, and board plus icon grid are the same mechanism
 with different slot lists.
 
-## Legacy form
-
-- board: Board JSON (schema 1 or 2, static rendering in v1)
-- boardUrl: optional HTTPS link for the board
-- mode: optional, "grid" (default, board plus icon launchers) or
-  "board" (full portrait Board JSON, text-only launchers, muted theme).
-  The client never infers the mode from content.
-- columns: optional grid width, 1-8, default 4
-- launchers: as above
-
-Legacy feeds map to [board, icon-grid] or [board, text-grid] slots.
 See [sample.json](sample.json). Only open a target after a tap.
