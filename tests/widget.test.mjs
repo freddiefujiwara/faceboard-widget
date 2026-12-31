@@ -249,8 +249,8 @@ test("board plus icon-grid keeps Board JSON plus icon launchers, any count and c
   f.slots[1].launchers.forEach(l=>l.icon="https://example.com/i.png");
   const layout=W.layoutFor("extraLargePortrait",440);
   const w=await W.buildWidget(f,layout);
-  assert.equal(w.backgroundColor.light.hex,"#FFFFFF");
-  assert.equal(w.backgroundColor.dark.hex,"#172833");
+  // System in a widget: dark fallback, fixed chrome (no mixing).
+  assert.equal(w.backgroundColor.hex,"#172833");
   const outer=w.children[0].children[1];
   assert.equal(outer.children[0].url,W.webTap(feed.slots[0].url));
   const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
@@ -391,8 +391,7 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
   assert.ok(composed.board.objects.every(o=>!o.id.endsWith("dim")));
   assert.ok(composed.board.objects.filter(o=>o.id.includes("launcher")).every(o=>o.color==="#D6E5EC"));
   const yw=await W.buildWidget(systemFeed,layout);
-  assert.equal(yw.backgroundColor.light.hex,"#FFFFFF");
-  assert.equal(yw.backgroundColor.dark.hex,"#172833");
+  assert.equal(yw.backgroundColor.hex,"#172833");
 });
 
 test("text-grid labels share one size and never wrap mid-word",()=>{
@@ -554,12 +553,14 @@ test("light/dark fixed themes and system appearance resolution",async()=>{
   const system={version:1,theme:"system",slots:[grid]};
   assert.equal(W.composeSlots(system,layout,[],false).board.objects[0].color,"#FFFFFF");
   assert.equal(W.composeSlots(system,layout,[],true).board.objects[0].color,"#172833");
-  // Native chrome is dynamic under system either way, so iOS can
-  // switch the widget background with the appearance immediately.
-  for(const appearance of [true,false]){
+  // Native chrome is fixed to the resolved palette, never dynamic:
+  // the canvas slices are baked images, so a dynamic background
+  // would drift to the other scheme and mix the screen (dark
+  // board, white grid, white band on top).
+  for(const [appearance,bg] of [[true,"#172833"],[false,"#FFFFFF"]]){
     const w=await W.buildWidget(system,layout,appearance);
-    assert.equal(w.backgroundColor.light.hex,"#FFFFFF");
-    assert.equal(w.backgroundColor.dark.hex,"#172833");
+    assert.equal(w.backgroundColor.hex,bg);
+    assert.equal(w.backgroundColor.light,undefined);
     const slot=w.children[0].children[1].children[0];
     assert.equal(slot.backgroundColor,w.backgroundColor);
   }
@@ -744,4 +745,71 @@ test("theme x appearance x board-form matrix is fixed",()=>{
   }
   delete globalThis.Device;
   assert.equal(W.detectDarkAppearance(),true);
+});
+
+test("no mixed scheme: board, grid, labels and native chrome agree",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  // Dark-authored board with a complete palette, as the generator
+  // now ships for every pattern.
+  const board={schema:2,demo:true,orientation:"landscape",objects:[
+    {id:"base",type:"rect",x:0,y:0,w:1200,h:675,color:"#17242D"},
+    {id:"label",type:"text",text:"Board",x:10,y:10,w:300,h:40,color:"#F2F5F5"}]};
+  const palette={light:{"#17242D":"#FFFFFF","#F2F5F5":"#1A1A1A"},
+    dark:{"#17242D":"#17242D","#F2F5F5":"#F2F5F5"}};
+  const launchers=["One","Two"].map(name=>({name,type:"app",url:"demoapp://",
+    icon:"https://example.com/i.png"}));
+  const patterns={
+    "board+icon-grid":[{type:"board",board,palette,weight:430},
+      {type:"icon-grid",columns:2,launchers,weight:770}],
+    "board+text-grid":[{type:"board",board,palette,weight:430},
+      {type:"text-grid",columns:2,launchers,weight:770}],
+    "full-board":[{type:"board",board,palette,weight:1200}],
+    "board+text":[{type:"board",board,palette,weight:430},
+      {type:"text",text:"Hello",weight:100}],
+  };
+  const schemes={light:{bg:"#FFFFFF",fg:"#1A1A1A",sep:"#D9D9D9",boardBg:"#FFFFFF",boardFg:"#1A1A1A"},
+    dark:{bg:"#172833",fg:"#D6E5EC",sep:"#354953",boardBg:"#17242D",boardFg:"#F2F5F5"},
+    muted:{bg:"#121A20",fg:"#A8BCC6",sep:"#24313A",boardBg:"#121A20",boardFg:"#A8BCC6"}};
+  const resolved={light:"light",dark:"dark",muted:"muted"};
+  let checked=0;
+  for(const theme of ["system","light","dark","muted"])
+  for(const appearance of [false,true,undefined])
+  for(const [pattern,slots] of Object.entries(patterns)){
+    const name=theme==="system"
+      ? (appearance===false?"light":"dark") : resolved[theme];
+    const want=schemes[name],label=theme+" "+appearance+" "+pattern;
+    const feed={version:1,theme,slots};
+    assert.equal(W.validFeed(feed),true,label);
+    const c=W.composeSlots(feed,layout,[null,null],appearance);
+    assert.equal(c.palette.name,name,label);
+    // Canvas background, grid separators and grid/text labels.
+    assert.equal(c.board.objects[0].color,want.bg,label);
+    for(const o of c.board.objects){
+      if(/sep\d+$/.test(o.id))assert.equal(o.color,want.sep,label);
+      if(/launcher\d+$/.test(o.id)||o.id.endsWith("-text"))
+        assert.equal(o.color,want.fg,label);
+    }
+    // Board objects recolored through the palette, same scheme.
+    const boardColors=Object.fromEntries(c.board.objects
+      .filter(o=>o.id.startsWith("slot0-")&&!o.id.endsWith("dim"))
+      .map(o=>[o.id.slice(6),o.color]));
+    assert.deepEqual(boardColors,{base:want.boardBg,label:want.boardFg},label);
+    // Native chrome: widget, slot stacks and grid cells are the
+    // same fixed background as the baked canvas, never dynamic.
+    assert.equal(W.chromeColor(c.palette).hex,want.bg,label);
+    const w=await W.buildWidget(feed,layout,appearance);
+    assert.equal(w.backgroundColor.hex,want.bg,label);
+    assert.equal(w.backgroundColor.light,undefined,label);
+    const outer=w.children[0].children[1];
+    for(const slotStack of outer.children){
+      assert.equal(slotStack.backgroundColor.hex,want.bg,label);
+      for(const row of slotStack.children)
+        for(const cell of row.children||[])
+          if(cell.backgroundColor)
+            assert.equal(cell.backgroundColor.hex,want.bg,label);
+    }
+    checked++;
+  }
+  assert.equal(checked,48);
 });

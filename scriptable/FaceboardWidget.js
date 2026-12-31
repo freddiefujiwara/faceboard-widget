@@ -276,8 +276,12 @@ const PALETTES={
 // widgets, so this only answers in the app (preview) or wherever
 // Scriptable exposes it. In a widget it falls back to dark, which
 // keeps the pre-theme "system" look for the baked canvas slices.
-// Native chrome colors use Color.dynamic instead (see chromeColor),
-// so the widget background itself follows the appearance at once.
+// Native chrome must use the same resolved palette as the baked
+// slices (see chromeColor): a Color.dynamic background follows the
+// live appearance on its own, so after an appearance change (or
+// when detection falls back to dark in a widget) the native bands
+// around the slices show the opposite scheme and the screen looks
+// mixed -- dark board, white grid, white band on top.
 function detectDarkAppearance() {
   try {
     return typeof Device !== "undefined" &&
@@ -304,14 +308,13 @@ function mappedColor(slot,palette,color) {
     .find(([from])=>from.toLowerCase() === color.toLowerCase());
   return hit ? hit[1] : color;
 }
-// Background for native stacks: a dynamic color under "system" so
-// iOS resolves it per appearance, a fixed color otherwise. Canvas
-// slices are images and cannot do this; their colors are baked by
-// composeSlots from the resolved palette.
-function chromeColor(feed,palette) {
-  return feedTheme(feed) === "system"
-    ? Color.dynamic(new Color(PALETTES.light.bg),new Color(PALETTES.dark.bg))
-    : new Color(palette.bg);
+// Background for native stacks: always the resolved palette's
+// background, fixed. Canvas slices are images whose colors are
+// baked by composeSlots from that same palette, so a dynamic
+// native color would drift to the other scheme whenever the live
+// appearance differs from the baked one and mix the screen.
+function chromeColor(palette) {
+  return new Color(palette.bg);
 }
 // Estimated glyph advance in em. Uppercase and wide letters are much
 // wider than the old flat 0.55 estimate; underestimating them made
@@ -441,7 +444,7 @@ async function buildWidget(feed,layout,darkAppearance) {
   const icons=await Promise.all(iconUrls.map(loadIcon));
   const {board,regions,extras,palette}=composeSlots(feed,layout,icons,darkAppearance);
   const w=makeWidget();
-  const chrome=chromeColor(feed,palette);
+  const chrome=chromeColor(palette);
   w.backgroundColor=chrome;
   // Cell links win over the whole-widget target: ListWidget.url
   // overrides the widget configuration and, in the extra-large
@@ -533,4 +536,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,mappedColor,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,mappedColor,chromeColor,composeSlots,buildWidget,main};
