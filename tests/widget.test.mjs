@@ -643,3 +643,67 @@ test("board light/dark variants follow the resolved appearance",async()=>{
   const w=await W.buildWidget({version:1,theme:"light",slots:[slot]},layout);
   assert.equal(w.backgroundColor.hex,"#FFFFFF");
 });
+
+test("theme x appearance x board-form matrix is fixed",()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const variant=(id,text)=>({schema:2,demo:true,orientation:"portrait",objects:[
+    {id,type:"rect",x:0,y:0,w:675,h:1200,color:"#888888"},
+    {id:id+"-label",type:"text",text,x:10,y:10,w:300,h:40,color:"#888888"}]});
+  const forms={
+    single:{type:"board",board:variant("single","Single board")},
+    both:{type:"board",boardLight:variant("light","Light board"),
+      boardDark:variant("dark","Dark board")},
+    lightOnly:{type:"board",boardLight:variant("light","Light board")},
+    darkOnly:{type:"board",boardDark:variant("dark","Dark board")},
+  };
+  // Expected palette per theme x appearance. Appearance is injected
+  // (false=light, true=dark, undefined=unreadable in a widget, where
+  // the Device mock has no isUsingDarkAppearance and detection
+  // falls back to dark). Fixed themes ignore the appearance.
+  const palettes={
+    light:{false:"light",true:"light",undefined:"light"},
+    dark:{false:"dark",true:"dark",undefined:"dark"},
+    muted:{false:"muted",true:"muted",undefined:"muted"},
+    system:{false:"light",true:"dark",undefined:"dark"},
+  };
+  const paletteBg={light:"#FFFFFF",dark:"#172833",muted:"#121A20"};
+  // Expected board per form x resolved palette.
+  const boards={
+    single:{light:"Single board",dark:"Single board",muted:"Single board"},
+    both:{light:"Light board",dark:"Dark board",muted:"Dark board"},
+    lightOnly:{light:"Light board",dark:"Light board",muted:"Light board"},
+    darkOnly:{light:"Dark board",dark:"Dark board",muted:"Dark board"},
+  };
+  let checked=0;
+  for(const theme of ["system","light","dark","muted"])
+  for(const appearance of [false,true,undefined])
+  for(const [form,slot] of Object.entries(forms)){
+    const feed={version:1,theme,slots:[slot]};
+    assert.equal(W.validFeed(feed),true,theme+" "+form);
+    const c=W.composeSlots(feed,layout,[],appearance);
+    const palette=palettes[theme][String(appearance)];
+    const label=theme+" appearance="+appearance+" "+form;
+    assert.equal(c.palette.name,palette,label);
+    assert.equal(c.palette.bg,paletteBg[palette],label);
+    assert.equal(c.palette.dim,theme==="muted",label);
+    assert.equal(c.board.objects[0].color,paletteBg[palette],label);
+    assert.deepEqual(c.board.objects.filter(o=>o.type==="text").map(o=>o.text),
+      [boards[form][palette]],label);
+    assert.equal(c.board.objects.some(o=>o.id.endsWith("dim")),
+      theme==="muted",label);
+    checked++;
+  }
+  assert.equal(checked,48);
+  // Appearance detection itself is mockable through the Device
+  // global, so in-app readable values are fixed here too.
+  for(const [fn,want] of [[()=>false,false],[()=>true,true],
+      [()=>{throw Error("unsupported")},true],[undefined,true]]){
+    globalThis.Device={screenSize:()=>({width:440})};
+    if(fn)globalThis.Device.isUsingDarkAppearance=fn;
+    assert.equal(W.detectDarkAppearance(),want);
+    assert.equal(W.paletteFor({theme:"system"}).name,want?"dark":"light");
+  }
+  delete globalThis.Device;
+  assert.equal(W.detectDarkAppearance(),true);
+});
