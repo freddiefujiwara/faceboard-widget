@@ -248,7 +248,8 @@ test("grid mode keeps Board JSON plus icon launchers, any count and columns",asy
   f.launchers.forEach(l=>l.icon="https://example.com/i.png");
   const layout=W.layoutFor("extraLargePortrait",440);
   const w=await W.buildWidget(f,layout);
-  assert.equal(w.backgroundColor.hex,"#172833");
+  assert.equal(w.backgroundColor.light.hex,"#FFFFFF");
+  assert.equal(w.backgroundColor.dark.hex,"#172833");
   const outer=w.children[0].children[1];
   assert.equal(outer.children[0].url,W.webTap(feed.boardUrl));
   const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
@@ -376,7 +377,8 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
     assert.ok(cell.backgroundImage.ops.every(x=>x[0]!=="image"));
   }
 
-  // Explicit theme:"system" in slots form uses the system palette, no dimming.
+  // Explicit theme:"system" in slots form: no dimming, and with no
+  // readable appearance (widget) the baked slices fall back to dark.
   const systemFeed={version:1,theme:"system",slots:[
     {type:"board",board:feed.board,weight:430},
     {type:"text-grid",launchers:feed.launchers,columns:4,weight:770}]};
@@ -388,7 +390,8 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
   assert.ok(composed.board.objects.every(o=>!o.id.endsWith("dim")));
   assert.ok(composed.board.objects.filter(o=>o.id.includes("launcher")).every(o=>o.color==="#D6E5EC"));
   const yw=await W.buildWidget(systemFeed,layout);
-  assert.equal(yw.backgroundColor.hex,"#172833");
+  assert.equal(yw.backgroundColor.light.hex,"#FFFFFF");
+  assert.equal(yw.backgroundColor.dark.hex,"#172833");
 });
 
 test("text-grid labels share one size and never wrap mid-word",()=>{
@@ -513,4 +516,66 @@ test("board slot url takes web, shortcut and app targets and fills the slot",asy
   assert.equal(W.validFeed({version:1,slots:[
     {type:"icon-grid",url:"https://example.com/grid",launchers:
       [{name:"One",type:"app",url:"demoapp://",icon:"https://example.com/i.png"}]}]}),false);
+});
+
+test("light/dark fixed themes and system appearance resolution",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const grid={type:"text-grid",columns:2,launchers:
+    ["One","Two"].map(name=>({name,type:"app",url:"demoapp://"}))};
+  for(const theme of ["light","dark","muted","system"]){
+    assert.equal(W.validFeed({version:1,theme,slots:[grid]}),true,theme);
+  }
+  // Fixed light: white canvas, near-black labels, no dimming.
+  const light={version:1,theme:"light",slots:[grid]};
+  const lc=W.composeSlots(light,layout,[]);
+  assert.equal(lc.palette.name,"light");assert.equal(lc.palette.dim,false);
+  assert.equal(lc.board.objects[0].color,"#FFFFFF");
+  assert.ok(lc.board.objects.filter(o=>o.id.includes("launcher"))
+    .every(o=>o.color==="#1A1A1A"));
+  assert.ok(lc.board.objects.some(o=>o.color==="#D9D9D9")); // separator
+  assert.ok(lc.board.objects.every(o=>!o.id.endsWith("dim")));
+  assert.equal((await W.buildWidget(light,layout)).backgroundColor.hex,"#FFFFFF");
+  // Fixed dark: the former system chrome palette, fixed.
+  const dark={version:1,theme:"dark",slots:[grid]};
+  const dc=W.composeSlots(dark,layout,[]);
+  assert.equal(dc.palette.name,"dark");
+  assert.equal(dc.board.objects[0].color,"#172833");
+  assert.ok(dc.board.objects.filter(o=>o.id.includes("launcher"))
+    .every(o=>o.color==="#D6E5EC"));
+  assert.equal((await W.buildWidget(dark,layout)).backgroundColor.hex,"#172833");
+  // Muted is unchanged.
+  assert.equal(W.paletteFor({theme:"muted"}).bg,"#121A20");
+  assert.equal(W.paletteFor({theme:"light"},true).name,"light");
+  // System resolves by appearance when it is known.
+  assert.equal(W.paletteFor({theme:"system"},true).name,"dark");
+  assert.equal(W.paletteFor({theme:"system"},false).name,"light");
+  const system={version:1,theme:"system",slots:[grid]};
+  assert.equal(W.composeSlots(system,layout,[],false).board.objects[0].color,"#FFFFFF");
+  assert.equal(W.composeSlots(system,layout,[],true).board.objects[0].color,"#172833");
+  // Native chrome is dynamic under system either way, so iOS can
+  // switch the widget background with the appearance immediately.
+  for(const appearance of [true,false]){
+    const w=await W.buildWidget(system,layout,appearance);
+    assert.equal(w.backgroundColor.light.hex,"#FFFFFF");
+    assert.equal(w.backgroundColor.dark.hex,"#172833");
+    const slot=w.children[0].children[1].children[0];
+    assert.equal(slot.backgroundColor,w.backgroundColor);
+  }
+  // Appearance detection: readable in-app, dark fallback otherwise.
+  globalThis.Device={screenSize:()=>({width:440}),isUsingDarkAppearance:()=>false};
+  assert.equal(W.detectDarkAppearance(),false);
+  assert.equal(W.paletteFor({theme:"system"}).name,"light");
+  globalThis.Device.isUsingDarkAppearance=()=>true;
+  assert.equal(W.detectDarkAppearance(),true);
+  globalThis.Device.isUsingDarkAppearance=()=>{throw Error("unsupported")};
+  assert.equal(W.detectDarkAppearance(),true);
+  delete globalThis.Device.isUsingDarkAppearance;
+  assert.equal(W.detectDarkAppearance(),true);
+  delete globalThis.Device;
+  assert.equal(W.detectDarkAppearance(),true);
+  // Notice chrome follows the appearance too.
+  mocks();globalThis.Keychain.contains=()=>false;await W.main();
+  assert.equal(events[0].backgroundColor.light.hex,"#FFFFFF");
+  assert.equal(events[0].backgroundColor.dark.hex,"#172833");
 });

@@ -48,7 +48,8 @@ function validBoard(board) {
 //   {type:"text", text:"...", url?, weight?}
 // Slots stack vertically by default, or horizontally with
 // direction:"horizontal". weight shares the main axis (default 1).
-// theme is "system" (default) or "muted" (dark, low stimulation).
+// theme is "system" (default, follows the iOS appearance), "light"
+// or "dark" (fixed), or "muted" (dark, low stimulation).
 // Legacy feeds (board + launchers, optional mode:"grid"|"board") are
 // mapped to slots; the mode is explicit, never inferred from content.
 function feedMode(feed) { return feed.mode || "grid"; }
@@ -98,7 +99,7 @@ function validSlot(slot) {
 }
 function validFeed(feed) {
   if (!feed || feed.version !== 1 ||
-      ![undefined,"system","muted"].includes(feed.theme) ||
+      ![undefined,"system","light","dark","muted"].includes(feed.theme) ||
       ![undefined,"vertical","horizontal"].includes(feed.direction) ||
       (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true))) return false;
   if (feed.slots !== undefined) {
@@ -249,12 +250,43 @@ function slotTapUrl(url) {
   if (httpsUrl(url,true)) return webTap(url);
   return tapUrl({url});
 }
-// Palettes: "muted" is dark and low-stimulation (supplied boards are
-// dimmed and their text softened); "system" is the dark chrome palette.
+// Palettes: "light" is white with near-black text, "dark" is the
+// former dark chrome palette, and "muted" is darker still and
+// low-stimulation (supplied boards are dimmed and their text
+// softened). "system" resolves to light or dark by appearance.
 const PALETTES={
-  muted:{bg:"#121A20",fg:"#A8BCC6",separator:"#24313A",dim:true},
-  system:{bg:"#172833",fg:"#D6E5EC",separator:"#354953",dim:false},
+  light:{name:"light",bg:"#FFFFFF",fg:"#1A1A1A",separator:"#D9D9D9",dim:false},
+  dark:{name:"dark",bg:"#172833",fg:"#D6E5EC",separator:"#354953",dim:false},
+  muted:{name:"muted",bg:"#121A20",fg:"#A8BCC6",separator:"#24313A",dim:true},
 };
+// Device.isUsingDarkAppearance() is documented as unsupported in
+// widgets, so this only answers in the app (preview) or wherever
+// Scriptable exposes it. In a widget it falls back to dark, which
+// keeps the pre-theme "system" look for the baked canvas slices.
+// Native chrome colors use Color.dynamic instead (see chromeColor),
+// so the widget background itself follows the appearance at once.
+function detectDarkAppearance() {
+  try {
+    return typeof Device !== "undefined" &&
+      typeof Device.isUsingDarkAppearance === "function"
+      ? !!Device.isUsingDarkAppearance() : true;
+  } catch (_) { return true; }
+}
+function paletteFor(feed,darkAppearance) {
+  const theme=feedTheme(feed);
+  if (theme !== "system") return PALETTES[theme];
+  const dark=darkAppearance === undefined ? detectDarkAppearance() : darkAppearance;
+  return PALETTES[dark ? "dark" : "light"];
+}
+// Background for native stacks: a dynamic color under "system" so
+// iOS resolves it per appearance, a fixed color otherwise. Canvas
+// slices are images and cannot do this; their colors are baked by
+// composeSlots from the resolved palette.
+function chromeColor(feed,palette) {
+  return feedTheme(feed) === "system"
+    ? Color.dynamic(new Color(PALETTES.light.bg),new Color(PALETTES.dark.bg))
+    : new Color(palette.bg);
+}
 // Estimated glyph advance in em. Uppercase and wide letters are much
 // wider than the old flat 0.55 estimate; underestimating them made
 // short all-caps labels render at the maximum size and then wrap
@@ -293,8 +325,8 @@ function gridFont(launchers,cellW,maxFont) {
 // each slice becomes a stack background image with its own link, so
 // cell margins keep working and no image element sits in the tap path.
 // icons aligns with icon-grid launchers flattened in slot order.
-function composeSlots(feed,layout,icons) {
-  const palette=PALETTES[feedTheme(feed)];
+function composeSlots(feed,layout,icons,darkAppearance) {
+  const palette=paletteFor(feed,darkAppearance);
   const canvas=layout.canvas, horizontal=feedDirection(feed) === "horizontal";
   const slots=feedSlots(feed);
   const totalWeight=slots.reduce((sum,slot)=>sum+(slot.weight || 1),0);
@@ -357,7 +389,7 @@ function composeSlots(feed,layout,icons) {
 }
 function makeWidget() {
   const w=new ListWidget();
-  w.backgroundColor=new Color(PALETTES.system.bg);
+  w.backgroundColor=Color.dynamic(new Color(PALETTES.light.bg),new Color(PALETTES.dark.bg));
   w.setPadding(0,0,0,0);
   w.spacing=0;
   w.refreshAfterDate=new Date(Date.now()+15*60*1000);
@@ -367,11 +399,11 @@ function notice(message) {
   const w=makeWidget();
   w.url=SETUP_URL;
   w.addSpacer();
-  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=new Color(PALETTES.system.fg); text.centerAlignText();
+  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=Color.dynamic(new Color(PALETTES.light.fg),new Color(PALETTES.dark.fg)); text.centerAlignText();
   w.addSpacer();
   return w;
 }
-async function buildWidget(feed,layout) {
+async function buildWidget(feed,layout,darkAppearance) {
   if(!layout) return notice("大きいウィジェットを選択してください");
   const slots=feedSlots(feed);
   const iconUrls=[];
@@ -379,9 +411,10 @@ async function buildWidget(feed,layout) {
     for (const l of slot.launchers) iconUrls.push(l.icon);
   }
   const icons=await Promise.all(iconUrls.map(loadIcon));
-  const {board,regions,extras,palette}=composeSlots(feed,layout,icons);
+  const {board,regions,extras,palette}=composeSlots(feed,layout,icons,darkAppearance);
   const w=makeWidget();
-  w.backgroundColor=new Color(palette.bg);
+  const chrome=chromeColor(feed,palette);
+  w.backgroundColor=chrome;
   // Cell links win over the whole-widget target: ListWidget.url
   // overrides the widget configuration and, in the extra-large
   // portrait family, swallows cell taps (every cell opened the
@@ -397,7 +430,7 @@ async function buildWidget(feed,layout) {
     const slot=region.slot;
     const slotStack=outer.addStack();slotStack.layoutVertically();slotStack.spacing=0;
     slotStack.size=new Size(region.w*scale,region.h*scale);
-    slotStack.backgroundColor=new Color(palette.bg);
+    slotStack.backgroundColor=chrome;
     if (slot.type === "board" || slot.type === "text") {
       slotStack.backgroundImage=drawBoard(board,region,extras);
       if (slot.url) {
@@ -424,7 +457,7 @@ async function buildWidget(feed,layout) {
           const idx=row*cols+col;
           const cell=r.addStack();cell.layoutVertically();cell.spacing=0;
           cell.size=new Size(cellW*scale,rowH*scale);
-          cell.backgroundColor=new Color(palette.bg);
+          cell.backgroundColor=chrome;
           if (idx < slot.launchers.length) {
             const target=tapUrl(slot.launchers[idx]);
             cell.url=target;
@@ -472,4 +505,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,composeSlots,buildWidget,main};

@@ -6,8 +6,21 @@ GET an HTTPS URL. The response is JSON.
 
 - version: 1
 - direction: optional, "vertical" (default) or "horizontal"
-- theme: optional, "system" (default) or "muted" (dark, low stimulation;
-  supplied boards are dimmed and their text softened)
+- theme: optional, "system" (default), "light", "dark", or "muted"
+  - "system": follows the iOS appearance. Native widget chrome uses
+    a dynamic color, so it switches with the appearance at once.
+    Board/grid canvas slices are images with baked colors, and
+    Scriptable cannot read the appearance inside a widget
+    (Device.isUsingDarkAppearance is unsupported there), so slice
+    colors resolve where the appearance is readable (in-app
+    preview) and otherwise fall back to the dark palette at widget
+    refresh. Use "light"/"dark" when the whole widget must be fixed.
+  - "light": fixed white background, near-black text.
+  - "dark": fixed dark chrome palette.
+  - "muted": dark, low stimulation; supplied boards are dimmed and
+    their text softened.
+  Board objects keep their own colors under every theme except
+  "muted", which dims full-board backgrounds and softens board text.
 - widgetUrl: optional HTTPS link for taps outside the slots
 - slots: 1-8 components in order. Each has an optional weight
   (share of the main axis, default 1) and is one of:
