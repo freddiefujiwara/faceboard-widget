@@ -580,66 +580,98 @@ test("light/dark fixed themes and system appearance resolution",async()=>{
   assert.equal(events[0].backgroundColor.dark.hex,"#172833");
 });
 
-test("board light/dark variants follow the resolved appearance",async()=>{
+test("one board plus a palette mapping follows the resolved appearance",async()=>{
   mocks();
   const layout=W.layoutFor("extraLargePortrait",440);
-  const variant=(id,color,text)=>({schema:2,demo:true,orientation:"portrait",objects:[
-    {id,type:"rect",x:0,y:0,w:675,h:1200,color},
-    {id:id+"-label",type:"text",text,x:10,y:10,w:300,h:40,color:"#888888"}]});
-  const lightBoard=variant("light-bg","#FFFFFF","Light board");
-  const darkBoard=variant("dark-bg","#101010","Dark board");
-  const single=variant("single-bg","#445566","Single board");
-  const slot={type:"board",boardLight:lightBoard,boardDark:darkBoard};
-  const texts=c=>c.board.objects.filter(o=>o.type==="text").map(o=>o.text);
-  // Both variants: fixed themes and system pick by appearance.
+  // One authored board; the palette recolors it per appearance.
+  const board={schema:2,demo:true,orientation:"portrait",objects:[
+    {id:"bg",type:"rect",x:0,y:0,w:675,h:1200,color:"#111111"},
+    {id:"accent",type:"rect",x:10,y:10,w:100,h:40,color:"#336699"},
+    {id:"label",type:"text",text:"Board",x:10,y:60,w:300,h:40,color:"#EEEEEE"},
+    {id:"plain",type:"rect",x:10,y:110,w:50,h:20}]};
+  const palette={light:{"#111111":"#FFFFFF","#eeeeee":"#1A1A1A","#336699":"#99CCFF"},
+    dark:{"#111111":"#172833","#EEEEEE":"#D6E5EC","#336699":"#224466"}};
+  const slot={type:"board",board,palette};
+  const colors=c=>Object.fromEntries(c.board.objects
+    .filter(o=>o.id.startsWith("slot0-")).map(o=>[o.id.slice(6),o.color]));
+  // Fixed themes and system pick the table by resolved appearance;
+  // muted uses the dark table, then dims full bg and text as before.
   for(const [theme,appearance,want] of [
-    ["light",undefined,"Light board"],["dark",undefined,"Dark board"],
-    ["system",false,"Light board"],["system",true,"Dark board"],
+    ["light",undefined,{bg:"#FFFFFF",accent:"#99CCFF",label:"#1A1A1A"}],
+    ["dark",undefined,{bg:"#172833",accent:"#224466",label:"#D6E5EC"}],
+    ["system",false,{bg:"#FFFFFF",accent:"#99CCFF",label:"#1A1A1A"}],
+    ["system",true,{bg:"#172833",accent:"#224466",label:"#D6E5EC"}],
     // In a widget the appearance is unreadable: dark fallback.
-    ["system",undefined,"Dark board"],
-    // Muted is a dark palette: dark variant, dimmed.
-    ["muted",undefined,"Dark board"]]){
+    ["system",undefined,{bg:"#172833",accent:"#224466",label:"#D6E5EC"}],
+    ["muted",undefined,{bg:"#121A20",accent:"#224466",label:"#A8BCC6"}]]){
     const f={version:1,theme,slots:[slot]};
     assert.equal(W.validFeed(f),true,theme);
     const c=W.composeSlots(f,layout,[],appearance);
-    assert.deepEqual(texts(c),[want],theme+" "+appearance);
+    const got=colors(c);
+    for(const [id,color] of Object.entries(want))
+      assert.equal(got[id],color,theme+" "+appearance+" "+id);
+    assert.equal(got.plain,undefined,theme); // colorless stays colorless
     assert.equal(c.board.objects.some(o=>o.id.endsWith("dim")),theme==="muted",theme);
   }
-  // Muted softens the dark variant's text like a single board.
-  const muted=W.composeSlots({version:1,theme:"muted",slots:[slot]},layout,[]);
-  assert.equal(muted.board.objects.find(o=>o.type==="text").color,"#A8BCC6");
-  // Fallbacks: single board under both, one variant only, and the
-  // plain board wins over the other variant when both are present.
+  // The authored board is not mutated by recoloring.
+  assert.equal(board.objects[0].color,"#111111");
+  // No palette, one-sided palette, and colors missing from the
+  // table keep their authored colors (muted dimming aside).
   for(const [s,theme,want] of [
-    [{type:"board",board:single},"light","Single board"],
-    [{type:"board",board:single},"dark","Single board"],
-    [{type:"board",boardLight:lightBoard},"dark","Light board"],
-    [{type:"board",boardDark:darkBoard},"light","Dark board"],
-    [{type:"board",board:single,boardDark:darkBoard},"light","Single board"],
-    [{type:"board",board:single,boardLight:lightBoard},"dark","Single board"]]){
+    [{type:"board",board},"light",{bg:"#111111",accent:"#336699",label:"#EEEEEE"}],
+    [{type:"board",board},"dark",{bg:"#111111",accent:"#336699",label:"#EEEEEE"}],
+    [{type:"board",board,palette:{light:palette.light}},"dark",
+      {bg:"#111111",accent:"#336699",label:"#EEEEEE"}],
+    [{type:"board",board,palette:{dark:palette.dark}},"light",
+      {bg:"#111111",accent:"#336699",label:"#EEEEEE"}],
+    [{type:"board",board,palette:{light:{"#111111":"#FFFFFF"},
+      dark:{"#111111":"#172833"}}},"light",
+      {bg:"#FFFFFF",accent:"#336699",label:"#EEEEEE"}],
+    [{type:"board",board,palette:{}},"light",
+      {bg:"#111111",accent:"#336699",label:"#EEEEEE"}]]){
     const f={version:1,theme,slots:[s]};
     assert.equal(W.validFeed(f),true);
-    assert.deepEqual(texts(W.composeSlots(f,layout,[])),[want]);
+    const got=colors(W.composeSlots(f,layout,[]));
+    for(const [id,color] of Object.entries(want))assert.equal(got[id],color,id);
   }
-  // Validation: at least one variant, every supplied one valid.
-  for(const s of [{type:"board"},
-    {type:"board",boardLight:{schema:9}},
-    {type:"board",boardDark:null},
-    {type:"board",board:{schema:9},boardLight:lightBoard,boardDark:darkBoard}]){
-    assert.equal(W.validFeed({version:1,slots:[s]}),false);
+  // mappedColor directly: no palette, no color, no table, hit, miss.
+  const light={name:"light"},dark={name:"dark"},muted={name:"muted"};
+  assert.equal(W.mappedColor({board},light,"#111111"),"#111111");
+  assert.equal(W.mappedColor(slot,light,undefined),undefined);
+  assert.equal(W.mappedColor({board,palette:{dark:palette.dark}},light,"#111111"),"#111111");
+  assert.equal(W.mappedColor(slot,light,"#111111"),"#FFFFFF");
+  assert.equal(W.mappedColor(slot,muted,"#111111"),"#172833");
+  assert.equal(W.mappedColor(slot,dark,"#123456"),"#123456");
+  // Validation: palette only on board slots, #RRGGBB keys/values,
+  // light/dark sides only, bounded size.
+  const big=Object.fromEntries(Array.from({length:65},
+    (_,i)=>["#"+i.toString(16).padStart(6,"0"),"#FFFFFF"]));
+  for(const s of [{type:"board",palette},
+    {type:"board",board,palette:null},
+    {type:"board",board,palette:[]},
+    {type:"board",board,palette:{sepia:{}}},
+    {type:"board",board,palette:{light:null}},
+    {type:"board",board,palette:{light:[]}},
+    {type:"board",board,palette:{light:big}},
+    {type:"board",board,palette:{light:{red:"#FFFFFF"}}},
+    {type:"board",board,palette:{light:{"#111111":42}}},
+    {type:"board",board,palette:{dark:{"#111111":"white"}}},
+    {type:"text",text:"x",palette}]){
+    assert.equal(W.validFeed({version:1,slots:[s]}),false,JSON.stringify(s.palette));
   }
-  // Legacy form carries the variants too, and still accepts one board.
-  const legacy={version:1,theme:"light",mode:"board",
-    boardLight:lightBoard,boardDark:darkBoard,launchers:feed.launchers};
+  // Legacy form carries board + palette too, and still accepts a
+  // plain single board without one.
+  const legacy={version:1,theme:"light",mode:"board",board,palette,
+    launchers:feed.launchers};
   assert.equal(W.validFeed(legacy),true);
-  assert.deepEqual(texts(W.composeSlots(legacy,layout,[]))
-    .filter(t=>t.endsWith("board")),["Light board"]);
+  assert.equal(colors(W.composeSlots(legacy,layout,[])).bg,"#FFFFFF");
   assert.equal(W.validFeed({...legacy,theme:"dark"}),true);
-  assert.deepEqual(texts(W.composeSlots({...legacy,theme:"dark"},layout,[]))
-    .filter(t=>t.endsWith("board")),["Dark board"]);
-  const legacyBad={...legacy};delete legacyBad.boardLight;delete legacyBad.boardDark;
-  assert.equal(W.validFeed(legacyBad),false);
-  // The widget builds from a variant feed end to end.
+  assert.equal(colors(W.composeSlots({...legacy,theme:"dark"},layout,[])).bg,"#172833");
+  const legacyPlain={...legacy};delete legacyPlain.palette;
+  assert.equal(W.validFeed(legacyPlain),true);
+  assert.equal(colors(W.composeSlots(legacyPlain,layout,[])).bg,"#111111");
+  assert.equal(W.validFeed({...legacy,palette:{light:{red:"#FFFFFF"}}}),false);
+  // The widget builds from a palette feed end to end.
   const w=await W.buildWidget({version:1,theme:"light",slots:[slot]},layout);
   assert.equal(w.backgroundColor.hex,"#FFFFFF");
 });
@@ -647,15 +679,18 @@ test("board light/dark variants follow the resolved appearance",async()=>{
 test("theme x appearance x board-form matrix is fixed",()=>{
   mocks();
   const layout=W.layoutFor("extraLargePortrait",440);
-  const variant=(id,text)=>({schema:2,demo:true,orientation:"portrait",objects:[
-    {id,type:"rect",x:0,y:0,w:675,h:1200,color:"#888888"},
-    {id:id+"-label",type:"text",text,x:10,y:10,w:300,h:40,color:"#888888"}]});
+  const board={schema:2,demo:true,orientation:"portrait",objects:[
+    {id:"bg",type:"rect",x:0,y:0,w:675,h:1200,color:"#111111"},
+    {id:"accent",type:"rect",x:10,y:10,w:100,h:40,color:"#336699"},
+    {id:"label",type:"text",text:"Board",x:10,y:60,w:300,h:40,color:"#EEEEEE"}]};
+  const full={light:{"#111111":"#FFFFFF","#336699":"#99CCFF","#EEEEEE":"#1A1A1A"},
+    dark:{"#111111":"#172833","#336699":"#224466","#EEEEEE":"#D6E5EC"}};
   const forms={
-    single:{type:"board",board:variant("single","Single board")},
-    both:{type:"board",boardLight:variant("light","Light board"),
-      boardDark:variant("dark","Dark board")},
-    lightOnly:{type:"board",boardLight:variant("light","Light board")},
-    darkOnly:{type:"board",boardDark:variant("dark","Dark board")},
+    // Board form: palette table, no table, table missing a color.
+    palette:{type:"board",board,palette:full},
+    plain:{type:"board",board},
+    partial:{type:"board",board,palette:{
+      light:{"#111111":"#FFFFFF"},dark:{"#111111":"#172833"}}},
   };
   // Expected palette per theme x appearance. Appearance is injected
   // (false=light, true=dark, undefined=unreadable in a widget, where
@@ -668,12 +703,21 @@ test("theme x appearance x board-form matrix is fixed",()=>{
     system:{false:"light",true:"dark",undefined:"dark"},
   };
   const paletteBg={light:"#FFFFFF",dark:"#172833",muted:"#121A20"};
-  // Expected board per form x resolved palette.
-  const boards={
-    single:{light:"Single board",dark:"Single board",muted:"Single board"},
-    both:{light:"Light board",dark:"Dark board",muted:"Dark board"},
-    lightOnly:{light:"Light board",dark:"Light board",muted:"Light board"},
-    darkOnly:{light:"Dark board",dark:"Dark board",muted:"Dark board"},
+  // Expected object colors per form x resolved palette. Muted uses
+  // the dark table, then overrides the full-board bg and the text.
+  const authored={bg:"#111111",accent:"#336699",label:"#EEEEEE"};
+  const recolored={
+    palette:{
+      light:{bg:"#FFFFFF",accent:"#99CCFF",label:"#1A1A1A"},
+      dark:{bg:"#172833",accent:"#224466",label:"#D6E5EC"},
+      muted:{bg:"#121A20",accent:"#224466",label:"#A8BCC6"}},
+    plain:{
+      light:authored,dark:authored,
+      muted:{bg:"#121A20",accent:"#336699",label:"#A8BCC6"}},
+    partial:{
+      light:{bg:"#FFFFFF",accent:"#336699",label:"#EEEEEE"},
+      dark:{bg:"#172833",accent:"#336699",label:"#EEEEEE"},
+      muted:{bg:"#121A20",accent:"#336699",label:"#A8BCC6"}},
   };
   let checked=0;
   for(const theme of ["system","light","dark","muted"])
@@ -688,13 +732,15 @@ test("theme x appearance x board-form matrix is fixed",()=>{
     assert.equal(c.palette.bg,paletteBg[palette],label);
     assert.equal(c.palette.dim,theme==="muted",label);
     assert.equal(c.board.objects[0].color,paletteBg[palette],label);
-    assert.deepEqual(c.board.objects.filter(o=>o.type==="text").map(o=>o.text),
-      [boards[form][palette]],label);
+    const got=Object.fromEntries(c.board.objects
+      .filter(o=>o.id.startsWith("slot0-")&&!o.id.endsWith("dim"))
+      .map(o=>[o.id.slice(6),o.color]));
+    assert.deepEqual(got,recolored[form][palette],label);
     assert.equal(c.board.objects.some(o=>o.id.endsWith("dim")),
       theme==="muted",label);
     checked++;
   }
-  assert.equal(checked,48);
+  assert.equal(checked,36);
   // Appearance detection itself is mockable through the Device
   // global, so in-app readable values are fixed here too.
   for(const [fn,want] of [[()=>false,false],[()=>true,true],

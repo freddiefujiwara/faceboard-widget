@@ -49,15 +49,18 @@ The screen is a list of slots. Each slot is one component, and the
 client renders them in order:
 
 - `board`: a Board JSON (landscape or portrait), optional `url`
-  tap target for the whole board (HTTPS, app scheme, or shortcut)
+  tap target for the whole board (HTTPS, app scheme, or shortcut),
+  and an optional `palette` color mapping table
+  (`{light:{"#from":"#to"},dark:{...}}`) so one drawing recolors
+  for light and dark appearances
 - `icon-grid`: launchers with icons and labels
 - `text-grid`: launchers as text only
 - `text`: a single line of text, optional link
 
 Slots stack vertically, or horizontally with `direction:"horizontal"`.
-Each slot's `weight` shares the main axis. `theme:"muted"` is a dark,
-low-stimulation palette; the default `theme:"system"` is the dark
-chrome palette. Launcher count is generic (1-64) and `columns`
+Each slot's `weight` shares the main axis. `theme:"system"` (the
+default) follows the iOS appearance, `"light"`/`"dark"` fix it, and
+`"muted"` is a dark, low-stimulation palette. Launcher count is generic (1-64) and `columns`
 (1-8, default 4) sets grid width. Patterns such as one full board,
 two boards, board plus icon grid, grid only, and text only are all
 slot combinations. Rendering slices the composed canvas per tap
