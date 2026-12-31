@@ -173,6 +173,10 @@ test("entry point constructs 4 by 4 with each tap target; no auto launches",asyn
     assert.equal(labelRow.size.width,cell.size.width);
     assert.equal(iconRow.children[0].gap,undefined);
     assert.equal(iconRow.children.at(-1).gap,undefined);
+    // The icon image carries no url of its own (WidgetImage links are only
+    // documented for medium/large); the row and cell stack links handle it.
+    assert.equal(iconRow.url,W.tapUrl(feed.launchers[index]));
+    assert.equal(iconRow.children[1].url,undefined);
     assert.equal(labelRow.children[1].text,feed.launchers[index].name);
     assert.equal(labelRow.children[0].gap,undefined);
     assert.equal(labelRow.children.at(-1).gap,undefined);
