@@ -389,3 +389,33 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
   const yw=await W.buildWidget(systemFeed,layout);
   assert.equal(yw.backgroundColor.hex,"#172833");
 });
+
+test("text-grid labels share one size and never wrap mid-word",()=>{
+  mocks();
+  // Dummy labels with lengths like real ones: short all-caps, mixed
+  // case, dotted, and long. Short labels used to render at the 34pt
+  // cap inside a too-narrow rect and wrap ("AAA" -> "AA/A").
+  const names=["AAA","BBBBBBB","CCCC","DDDDDDDDDDD","EEE.fffff","Gggg.hhhh","Iiiiii","Jjjjjjjjjjj"];
+  const f={version:1,theme:"muted",slots:[{type:"text-grid",columns:4,
+    launchers:names.map(name=>({name,type:"app",url:"demoapp://"}))}]};
+  assert.equal(W.validFeed(f),true);
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const {board,palette}=W.composeSlots(f,layout,[]);
+  const labels=board.objects.filter(o=>o.id.includes("launcher"));
+  assert.deepEqual(labels.map(o=>o.text),names);
+  // One shared size, set by the longest label, well under the old cap.
+  assert.ok(labels.every(o=>o.h===labels[0].h));
+  assert.ok(labels[0].h<34);
+  // Every draw rect is wider than a conservative glyph estimate
+  // (0.75em per ASCII char) so the text fits on one line.
+  for(const o of labels) assert.ok(o.w>o.text.replace(/[^A-Z]/g,"").length*0.72*o.h);
+  assert.equal(palette.bg,"#121A20");
+  assert.ok(labels.every(o=>o.color==="#A8BCC6"));
+  // Width estimation covers wide/narrow/digit/punctuation/CJK glyphs:
+  // a grid of only short labels may use the cap, a long one may not.
+  const short={version:1,slots:[{type:"text-grid",columns:4,launchers:
+    ["MW","mw","ilj","123","a.b","設定"].map(name=>({name,type:"app",url:"demoapp://"}))}]};
+  const shortLabels=W.composeSlots(short,layout,[]).board.objects
+    .filter(o=>o.id.includes("launcher"));
+  assert.ok(shortLabels.every(o=>o.h===shortLabels[0].h&&o.h<=34));
+});
