@@ -49,19 +49,11 @@ function validBoard(board) {
 // Slots stack vertically by default, or horizontally with
 // direction:"horizontal". weight shares the main axis (default 1).
 // theme is "system" (default) or "muted" (dark, low stimulation).
-// Legacy feeds (board + launchers, optional mode:"grid"|"board") are
-// mapped to slots; the mode is explicit, never inferred from content.
-function feedMode(feed) { return feed.mode || "grid"; }
-function feedColumns(feed) { return feed.columns || 4; }
-function feedTheme(feed) { return feed.theme || (feedMode(feed) === "board" ? "muted" : "system"); }
+// Slots are the only feed form; legacy top-level board/launchers
+// fields are not read.
+function feedTheme(feed) { return feed.theme || "system"; }
 function feedDirection(feed) { return feed.direction || "vertical"; }
-function feedSlots(feed) {
-  if (feed.slots) return feed.slots;
-  const board={type:"board",board:feed.board,url:feed.boardUrl,weight:430};
-  const grid={type:feedMode(feed) === "board" ? "text-grid" : "icon-grid",
-    launchers:feed.launchers,columns:feedColumns(feed),weight:770};
-  return [board,grid];
-}
+function feedSlots(feed) { return feed.slots; }
 function validLauncher(l,iconRequired) {
   return !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
     (iconRequired ? httpsUrl(l.icon) : (l.icon === undefined || httpsUrl(l.icon))) &&
@@ -90,15 +82,10 @@ function validFeed(feed) {
   if (!feed || feed.version !== 1 ||
       ![undefined,"system","muted"].includes(feed.theme) ||
       ![undefined,"vertical","horizontal"].includes(feed.direction) ||
-      (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true))) return false;
-  if (feed.slots !== undefined) {
-    return Array.isArray(feed.slots) && feed.slots.length >= 1 && feed.slots.length <= 8 &&
-      feed.slots.every(validSlot);
-  }
-  return validBoard(feed.board) &&
-    [undefined,"grid","board"].includes(feed.mode) && validColumns(feed.columns) &&
-    (feed.boardUrl === undefined || httpsUrl(feed.boardUrl,true)) &&
-    validLaunchers(feed.launchers,feedMode(feed) !== "board");
+      (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true)) ||
+      ["board","boardUrl","launchers","mode","columns"].some(k => feed[k] !== undefined)) return false;
+  return Array.isArray(feed.slots) && feed.slots.length >= 1 && feed.slots.length <= 8 &&
+    feed.slots.every(validSlot);
 }
 function feedWebTargets(feed) {
   const targets=[];
@@ -442,4 +429,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,composeSlots,buildWidget,main};

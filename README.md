@@ -62,8 +62,7 @@ two boards, board plus icon grid, grid only, and text only are all
 slot combinations. Rendering slices the composed canvas per tap
 target, so every board, text, and grid cell keeps its own link.
 
-Legacy feeds (`board` + `launchers`, optional `mode:"grid"|"board"`)
-still work and map to two slots. See the
+Slots are the only feed form. See the
 [feed specification](protocol/README.md).
 
 ## Development
