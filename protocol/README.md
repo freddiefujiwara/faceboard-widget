@@ -7,14 +7,18 @@ GET an HTTPS URL. The response is JSON.
 - version: 1
 - direction: optional, "vertical" (default) or "horizontal"
 - theme: optional, "system" (default), "light", "dark", or "muted"
-  - "system": follows the iOS appearance. Native widget chrome uses
-    a dynamic color, so it switches with the appearance at once.
-    Board/grid canvas slices are images with baked colors, and
-    Scriptable cannot read the appearance inside a widget
-    (Device.isUsingDarkAppearance is unsupported there), so slice
-    colors resolve where the appearance is readable (in-app
-    preview) and otherwise fall back to the dark palette at widget
-    refresh. Use "light"/"dark" when the whole widget must be fixed.
+  - "system": follows the iOS appearance where it can be read
+    (in-app preview). Board/grid canvas slices are images with
+    baked colors, and Scriptable cannot read the appearance inside
+    a widget: Device.isUsingDarkAppearance is unsupported there
+    and returns false even on a dark-appearance device, so the
+    client ignores it in a widget and bakes the dark palette at
+    widget refresh. Native widget
+    chrome (widget, slot and cell backgrounds) is fixed to that
+    same resolved palette -- never a dynamic color -- so the
+    native bands around the slices cannot drift to the other
+    scheme and mix the screen. Use "light"/"dark" when the whole
+    widget must be fixed to one scheme.
   - "light": fixed white background, near-black text.
   - "dark": fixed dark chrome palette.
   - "muted": dark, low stimulation; supplied boards are dimmed and
