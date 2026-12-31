@@ -10,8 +10,10 @@ GET an HTTPS URL. The response is JSON.
   - "system": follows the iOS appearance where it can be read
     (in-app preview). Board/grid canvas slices are images with
     baked colors, and Scriptable cannot read the appearance inside
-    a widget (Device.isUsingDarkAppearance is unsupported there),
-    so at widget refresh the dark palette is baked. Native widget
+    a widget: Device.isUsingDarkAppearance is unsupported there
+    and returns false even on a dark-appearance device, so the
+    client ignores it in a widget and bakes the dark palette at
+    widget refresh. Native widget
     chrome (widget, slot and cell backgrounds) is fixed to that
     same resolved palette -- never a dynamic color -- so the
     native bands around the slices cannot drift to the other

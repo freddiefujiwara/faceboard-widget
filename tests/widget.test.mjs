@@ -565,6 +565,9 @@ test("light/dark fixed themes and system appearance resolution",async()=>{
     assert.equal(slot.backgroundColor,w.backgroundColor);
   }
   // Appearance detection: readable in-app, dark fallback otherwise.
+  // In-app means config.runsInWidget is false; the mock default is
+  // a widget, where the value must not be trusted (see below).
+  globalThis.config.runsInWidget=false;
   globalThis.Device={screenSize:()=>({width:440}),isUsingDarkAppearance:()=>false};
   assert.equal(W.detectDarkAppearance(),false);
   assert.equal(W.paletteFor({theme:"system"}).name,"light");
@@ -576,6 +579,21 @@ test("light/dark fixed themes and system appearance resolution",async()=>{
   assert.equal(W.detectDarkAppearance(),true);
   delete globalThis.Device;
   assert.equal(W.detectDarkAppearance(),true);
+  const savedConfig=globalThis.config;delete globalThis.config;
+  assert.equal(W.detectDarkAppearance(),true);
+  globalThis.config=savedConfig;
+  // Regression (real device, dark appearance): inside a widget
+  // isUsingDarkAppearance returns false instead of throwing, which
+  // baked the light scheme while native chrome stayed dark. The
+  // widget must ignore it and fall back to dark either way.
+  globalThis.config.runsInWidget=true;
+  for(const fn of [()=>false,()=>true,()=>{throw Error("unsupported")},undefined]){
+    globalThis.Device={screenSize:()=>({width:440})};
+    if(fn)globalThis.Device.isUsingDarkAppearance=fn;
+    assert.equal(W.detectDarkAppearance(),true);
+    assert.equal(W.paletteFor({theme:"system"}).name,"dark");
+    assert.equal(W.composeSlots(system,layout,[]).board.objects[0].color,"#172833");
+  }
   // Notice chrome follows the appearance too.
   mocks();globalThis.Keychain.contains=()=>false;await W.main();
   assert.equal(events[0].backgroundColor.light.hex,"#FFFFFF");
@@ -735,13 +753,18 @@ test("theme x appearance x board-form matrix is fixed",()=>{
   }
   assert.equal(checked,36);
   // Appearance detection itself is mockable through the Device
-  // global, so in-app readable values are fixed here too.
+  // global, so in-app readable values are fixed here too. In-app
+  // is config.runsInWidget=false; in a widget the same false
+  // return is the unsupported-appearance lie and means dark.
+  for(const runsInWidget of [false,true])
   for(const [fn,want] of [[()=>false,false],[()=>true,true],
       [()=>{throw Error("unsupported")},true],[undefined,true]]){
+    globalThis.config.runsInWidget=runsInWidget;
     globalThis.Device={screenSize:()=>({width:440})};
     if(fn)globalThis.Device.isUsingDarkAppearance=fn;
-    assert.equal(W.detectDarkAppearance(),want);
-    assert.equal(W.paletteFor({theme:"system"}).name,want?"dark":"light");
+    const expected=runsInWidget?true:want;
+    assert.equal(W.detectDarkAppearance(),expected);
+    assert.equal(W.paletteFor({theme:"system"}).name,expected?"dark":"light");
   }
   delete globalThis.Device;
   assert.equal(W.detectDarkAppearance(),true);

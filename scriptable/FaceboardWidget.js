@@ -273,9 +273,13 @@ const PALETTES={
   muted:{name:"muted",bg:"#121A20",fg:"#A8BCC6",separator:"#24313A",dim:true},
 };
 // Device.isUsingDarkAppearance() is documented as unsupported in
-// widgets, so this only answers in the app (preview) or wherever
-// Scriptable exposes it. In a widget it falls back to dark, which
-// keeps the pre-theme "system" look for the baked canvas slices.
+// widgets. On a real device it does not throw there: it returns
+// false even when the device is set to dark appearance, which
+// baked the light scheme into the slices while the native chrome
+// stayed dark -- the exact opposite of the device setting. So
+// inside a widget the value is never trusted; detection falls
+// back to dark, which keeps the pre-theme "system" look for the
+// baked canvas slices. In the app (preview) it answers truly.
 // Native chrome must use the same resolved palette as the baked
 // slices (see chromeColor): a Color.dynamic background follows the
 // live appearance on its own, so after an appearance change (or
@@ -284,6 +288,7 @@ const PALETTES={
 // mixed -- dark board, white grid, white band on top.
 function detectDarkAppearance() {
   try {
+    if (typeof config !== "undefined" && config.runsInWidget) return true;
     return typeof Device !== "undefined" &&
       typeof Device.isUsingDarkAppearance === "function"
       ? !!Device.isUsingDarkAppearance() : true;
