@@ -39,9 +39,37 @@ test("board validation rejects malformed content and supports static shapes",()=
   assert.equal(W.validBoard(board(base("line",{w:-10,h:0}))),true);
   assert.equal(W.validBoard(board(base("rect"),{schema:1})),true);
   assert.equal(W.validBoard(board(base("text"))),true);
+  mocks();assert.equal(W.drawBoard(board(base("text"))).ops[0][1],"");
   assert.equal(W.validBoard(board(base("image",{src:"data:image/png;base64,aA=="}))),true);
   assert.equal(W.validBoard(board(base("polygon",{points:[[0,0],[0,1],[1,1]]}))),true);
   const f=clone();delete f.boardUrl;assert.equal(W.validFeed(f),true);
+  const noIcon=clone();delete noIcon.launchers[0].icon;assert.equal(W.validFeed(noIcon),true);
+  assert.equal(W.feedMode(feed),"board");assert.equal(W.feedColumns(feed),4);
+  const grid=clone();grid.mode="grid";assert.equal(W.validFeed(grid),false);
+  grid.launchers.forEach(l=>l.icon="https://example.com/i.png");assert.equal(W.validFeed(grid),true);
+  const legacy=clone();delete legacy.mode;legacy.launchers.forEach(l=>l.icon="https://example.com/i.png");
+  assert.equal(W.feedMode(legacy),"grid");assert.equal(W.validFeed(legacy),true);
+  for(const m of ["bogus",42]){const f=clone();f.mode=m;assert.equal(W.validFeed(f),false);}
+  for(const c of [0,9,2.5,"4"]){const f=clone();f.columns=c;assert.equal(W.validFeed(f),false);}
+  const few=clone();few.launchers=few.launchers.slice(0,5);few.columns=2;assert.equal(W.validFeed(few),true);
+  const many=clone();many.launchers=Array(65).fill(many.launchers[0]);assert.equal(W.validFeed(many),false);
+  const slotFeed={version:1,theme:"muted",slots:[
+    {type:"board",board:feed.board,url:"https://example.com/board",weight:430},
+    {type:"text-grid",launchers:feed.launchers,columns:4,weight:770}]};
+  assert.equal(W.validFeed(slotFeed),true);
+  assert.equal(W.feedSlots(slotFeed),slotFeed.slots);
+  assert.equal(W.feedTheme(slotFeed),"muted");assert.equal(W.feedDirection(slotFeed),"vertical");
+  assert.deepEqual(W.feedWebTargets(slotFeed).slice(0,2),["https://example.com/board",feed.launchers[0].url]);
+  for(const bad of [{slots:[]},{slots:Array(9).fill({type:"text",text:"x"})},{slots:[null]},
+    {slots:[{type:"bogus"}]},{slots:[{type:"text",text:42}]},{slots:[{type:"text",text:"x".repeat(201)}]},
+    {slots:[{type:"board",board:null}]},{slots:[{type:"icon-grid",launchers:feed.launchers}]},{slots:[{type:"icon-grid",launchers:feed.launchers,columns:0}]},
+    {slots:[{type:"text-grid",launchers:[],columns:4}]},{slots:[{type:"text-grid",launchers:feed.launchers,columns:9}]},
+    {slots:[{type:"text",text:"x",weight:0}]},{slots:[{type:"text",text:"x",weight:"1"}]},
+    {slots:[{type:"text",text:"x",url:"http://x"}]},{theme:"bogus",slots:slotFeed.slots},
+    {direction:"diagonal",slots:slotFeed.slots},{widgetUrl:"http://x",slots:slotFeed.slots}]){
+    assert.equal(W.validFeed({version:1,...bad}),false);
+  }
+  const badIcon=clone();badIcon.launchers[0].icon="http://x";assert.equal(W.validFeed(badIcon),false);
   const g=clone();delete g.widgetUrl;assert.equal(W.validFeed(g),true);
   const h=clone();h.widgetUrl="http://x";assert.equal(W.validFeed(h),false);
 });
@@ -104,12 +132,12 @@ test("real Board JSON sample renders plus all static shapes at scale",()=>{
   assert.ok(W.layoutFor("extraLarge",440));
   const smaller=W.layoutFor("extraLargePortrait",402);
   assert.equal(smaller.width,322);
-  assert.ok(smaller.cellHeight<88&&smaller.iconSize<52);
+  assert.ok(smaller.height<600&&smaller.portrait&&smaller.canvas.h===1200);
   const compact=W.layoutFor("large",440);
   assert.equal(compact.width,344);
-  assert.equal(compact.cellHeight,43);
-  assert.equal(compact.boardGap,4);
-  assert.equal(compact.padding,10);
+  assert.deepEqual(compact.canvas,{w:1000,h:1000});assert.deepEqual(W.layoutFor("extraLarge",440).canvas,{w:1200,h:675});
+  
+  
 });
 test("cache, data and icons handle offline or invalid sources",async()=>{
   mocks();assert.equal(W.readFeedUrl(),"https://example.com/feed?token=demo");
@@ -123,7 +151,7 @@ test("cache, data and icons handle offline or invalid sources",async()=>{
   globalThis.Keychain.contains=()=>false;assert.equal(W.readFeedUrl(),null);
   globalThis.Keychain.contains=()=>true;globalThis.Keychain.get=()=>"http://x";assert.equal(W.readFeedUrl(),null);
   keyFail=true;globalThis.Keychain.contains=()=>{throw Error("locked")};assert.equal(W.readFeedUrl(),null);
-  mocks();const u=feed.launchers[0].icon;
+  mocks();const u="https://example.com/icon.png";
   assert.match(W.iconKey(u),/^faceboard-icon-[a-f0-9]+-\d+\.png$/);
   assert.ok(await W.loadIcon(u));assert.equal(requests.length,1);assert.ok(await W.loadIcon(u));assert.equal(requests.length,1);
   files.set("/c/"+W.iconKey(u),null);assert.ok(await W.loadIcon(u));
@@ -131,65 +159,133 @@ test("cache, data and icons handle offline or invalid sources",async()=>{
   fsFail=true;iconFail=false;assert.ok(await W.loadIcon(u));assert.equal(W.readCache(),null);W.writeCache(feed);
   fsFail=false;writeFail=true;assert.ok(await W.loadIcon("https://example.com/new.png"));
 });
-test("entry point constructs 4 by 4 with each tap target; no auto launches",async()=>{
+test("entry point constructs portrait Board JSON slices with each tap target; no auto launches",async()=>{
   mocks();await W.main();const widget=events[0];
-  assert.equal(events[1],"complete");assert.equal(widget.url,"https://example.com/");assert.equal(widget.children[0].url,W.webTap(feed.boardUrl));
-  const rows=widget.children.filter(x=>x instanceof Stack);assert.equal(rows.length,4);
-  assert.equal(rows.flatMap(x=>x.children.filter(c=>c instanceof Stack)).length,16);
-  const cells=rows.flatMap(x=>x.children.filter(c=>c instanceof Stack));
-  assert.deepEqual(cells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.equal(events[1],"complete");assert.equal(widget.url,"https://example.com/");
   const layout=W.layoutFor("extraLargePortrait",440);
-  assert.equal(layout.width,360);
-  assert.equal(layout.cellHeight,88);
-  assert.equal(layout.iconSize,52);
-  assert.equal(layout.font,12);
-  assert.deepEqual(widget.padding,[6,6,6,6]);
-  assert.equal(widget.children[1].gap,12);
-  assert.equal(widget.children[0].imageSize.width,360);
-  const total=widget.children[0].imageSize.height+layout.boardGap+4*layout.cellHeight+3*layout.gap+2*layout.padding;
+  assert.equal(layout.width,360);assert.equal(layout.height,600);assert.equal(layout.portrait,true);
+  assert.deepEqual(widget.padding,[0,0,0,0]);
+  const outer=widget.children[0].children[1];
+  assert.equal(outer.axis,"v");assert.equal(outer.children.length,2);
+  const top=outer.children[0];
+  assert.equal(top.url,W.webTap(feed.boardUrl));
+  assert.equal(top.size.width,337.5);assert.equal(top.size.height,215);
+  assert.equal(top.backgroundImage.size.width,675);assert.equal(top.backgroundImage.size.height,430);
+  assert.equal(top.backgroundColor.hex,"#121A20");
+  const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.equal(cells.length,16);
+  assert.deepEqual(cells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  for(const [index,cell] of cells.entries()){
+    assert.equal(cell.size.width,84.375);assert.ok(Math.abs(cell.size.height-96.25)<0.001);
+    assert.equal(cell.backgroundColor.hex,"#121A20");
+    // Slice is a background image, not an image element in the tap path.
+    assert.ok(cell.children.every(c=>!("image" in c)));
+    assert.equal(cell.backgroundImage.size.width,168.75);
+    assert.ok(Math.abs(cell.backgroundImage.size.height-192.5)<0.001);
+    const texts=cell.backgroundImage.ops.filter(x=>x[0]==="text").map(x=>x[1]);
+    assert.ok(texts.includes(feed.launchers[index].name));
+  }
+  const total=top.size.height+4*cells[0].size.height;
   assert.ok(total>=590&&total<=610);
-  // Cells cover the whole grid rectangle: inter-cell and inter-row gaps are
-  // absorbed into the cells and each cell is painted with the widget
-  // background so margins are tap targets, not fall-through to the widget URL.
-  for(const [index,cell] of cells.entries()){
-    assert.equal(cell.size.width,90);
-    assert.equal(cell.size.height,index<12?94:88);
-    assert.equal(cell.backgroundColor.light.hex,"#E4EBEF");
-    assert.equal(cell.backgroundColor.dark.hex,"#172833");
-    const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
-    assert.equal(iconRow.backgroundColor.light.hex,"#E4EBEF");
-    assert.equal(labelRow.backgroundColor.light.hex,"#E4EBEF");
-    assert.equal(cell.children[0].gap,8);
-    assert.equal(cell.children.at(-1).gap,index<12?14:8);
-  }
-  for(const row of rows){
-    assert.equal(row.spacing,0);
-    assert.equal(row.children.length,4);
-    assert.ok(row.children.every(c=>c instanceof Stack));
-  }
-  for(const [index,cell] of cells.entries()){
-    const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
-    assert.equal(iconRow.size.width,cell.size.width);
-    assert.equal(labelRow.size.width,cell.size.width);
-    // No WidgetImage element in the icon row: the icon is the row's
-    // background image (composed at the row aspect ratio, icon centered),
-    // so center taps are handled by the row/cell stack links.
-    assert.equal(iconRow.url,W.tapUrl(feed.launchers[index]));
-    assert.ok(iconRow.children.every(c=>!("image" in c)));
-    assert.equal(iconRow.backgroundImage.size.width,cell.size.width*3);
-    assert.equal(iconRow.backgroundImage.size.height,layout.iconSize*3);
-    const drawn=iconRow.backgroundImage.ops.find(x=>x[0]==="image");
-    assert.equal(drawn[2].x,(cell.size.width-layout.iconSize)/2*3);
-    assert.equal(drawn[2].width,layout.iconSize*3);
-    assert.equal(labelRow.children[1].text,feed.launchers[index].name);
-    assert.equal(labelRow.children[0].gap,undefined);
-    assert.equal(labelRow.children.at(-1).gap,undefined);
-  }
-  const count=requests.length;events=[];await W.main();assert.equal(requests.length,count+1);
-  mocks();iconFail=true;await W.main();const missing=events[0].children.filter(x=>x instanceof Stack)[0].children.filter(x=>x instanceof Stack)[0];assert.ok(missing.children.some(x=>x instanceof Stack && x.children.some(c=>c.text==="●")));
+  const count=requests.length;assert.equal(count,1);
+  events=[];await W.main();assert.equal(requests.length,count+1);
   mocks();globalThis.Keychain.contains=()=>false;await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");assert.equal(requests.length,0);
   mocks();fetchFail=true;await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");
   mocks();globalThis.config.widgetFamily="small";await W.main();assert.equal(events[0].url,"scriptable:///run/FaceboardWidgetSetup");
+});
+test("composeSlots builds portrait canvas, text-only launchers, dimmed board",()=>{
+  mocks();
+  const f=clone();f.launchers[0].name="カメラ設定画面";
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const {board,regions,palette}=W.composeSlots(f,layout,[]);
+  assert.equal(board.orientation,"portrait");
+  assert.equal(W.drawBoard(board).size.width,675);assert.equal(W.drawBoard(board).size.height,1200);
+  assert.equal(regions.length,2);assert.equal(regions[0].h,430);assert.equal(regions[1].y,430);
+  const names=board.objects.filter(o=>o.id.includes("launcher"));
+  assert.deepEqual(names.map(o=>o.text),f.launchers.map(l=>l.name));
+  assert.ok(names.every(o=>o.type==="text"&&o.color==="#A8BCC6"));
+  assert.ok(names[0].h<34);
+  assert.equal(board.objects[0].color,"#121A20");assert.equal(palette.dim,true);
+  assert.ok(board.objects.some(o=>o.id.endsWith("dim")&&o.alpha===0.28));
+  const slice=W.drawBoard(board,{x:0,y:430,w:168.75,h:192.5});
+  assert.equal(slice.size.width,168.75);assert.equal(slice.size.height,192.5);
+  const portraitFeed=clone();portraitFeed.board={schema:2,demo:true,orientation:"portrait",objects:[{id:"b",type:"rect",x:0,y:0,w:675,h:1200,color:"#334455"}]};
+  assert.equal(W.composeSlots(portraitFeed,layout,[]).board.objects[1].h,430);
+});
+test("slot patterns: two boards, horizontal, grid only, text only",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const twoBoards={version:1,slots:[
+    {type:"board",board:feed.board,weight:1},
+    {type:"board",board:feed.board,url:"https://example.com/two",weight:2}]};
+  const w=await W.buildWidget(twoBoards,layout);
+  const outer=w.children[0].children[1];
+  assert.equal(outer.children.length,2);
+  assert.equal(outer.children[0].size.height,200);
+  assert.equal(outer.children[1].size.height,400);
+  assert.equal(outer.children[1].url,W.webTap("https://example.com/two"));
+  const horizontal={version:1,direction:"horizontal",slots:[
+    {type:"text",text:"左",weight:1},
+    {type:"text-grid",launchers:feed.launchers.slice(0,4),columns:2,weight:1}]};
+  const hw=await W.buildWidget(horizontal,W.layoutFor("extraLarge",440));
+  const houter=hw.children[0].children[1];
+  assert.equal(houter.axis,"h");assert.equal(houter.children.length,2);
+  assert.ok(houter.children[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="左"));
+  const gridOnly={version:1,slots:[{type:"icon-grid",launchers:feed.launchers.map(l=>({...l,icon:"https://example.com/i.png"}))}]};
+  const gw=await W.buildWidget(gridOnly,layout);
+  const gcells=gw.children[0].children[1].children[0].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.deepEqual(gcells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.ok(gcells[0].backgroundImage.ops.some(x=>x[0]==="image"));
+  const textOnly={version:1,theme:"muted",slots:[{type:"text",text:"おやすみなさい"}]};
+  const tw=await W.buildWidget(textOnly,layout);
+  assert.equal(tw.backgroundColor.hex,"#121A20");
+  assert.ok(tw.children[0].children[1].children[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="おやすみなさい"));
+});
+test("grid mode keeps Board JSON plus icon launchers, any count and columns",async()=>{
+  mocks();
+  const f=clone();f.mode="grid";
+  f.launchers.forEach(l=>l.icon="https://example.com/i.png");
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const w=await W.buildWidget(f,layout);
+  assert.equal(w.backgroundColor.hex,"#172833");
+  const outer=w.children[0].children[1];
+  assert.equal(outer.children[0].url,W.webTap(feed.boardUrl));
+  const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.deepEqual(cells.map(x=>x.url),f.launchers.map(W.tapUrl));
+  for(const [index,cell] of cells.entries()){
+    assert.equal(cell.size.width,84.375);
+    assert.ok(Math.abs(cell.size.height-96.25)<0.001);
+    assert.ok(cell.children.every(c=>!("image" in c)));
+    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="image"));
+    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===f.launchers[index].name));
+  }
+  // Generic count/columns with an incomplete last row and missing icons.
+  mocks();iconFail=true;
+  const few=clone();few.mode="grid";few.columns=2;few.launchers=few.launchers.slice(0,5);
+  few.launchers.forEach(l=>l.icon="https://example.com/i.png");
+  delete few.boardUrl;
+  const gw=await W.buildWidget(few,W.layoutFor("large",440));
+  const gouter=gw.children[0].children[1];
+  assert.equal(gouter.children[0].url,undefined);
+  const gcells=gouter.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.equal(gcells.length,6);
+  assert.equal(gcells[5].url,undefined);
+  assert.ok(gcells[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="●"));
+  const portraitNoBoardUrl=clone();delete portraitNoBoardUrl.boardUrl;
+  const pw=await W.buildWidget(portraitNoBoardUrl,layout);
+  assert.equal(pw.children[0].children[1].children[0].url,undefined);
+  // Board mode with generic count/columns and incomplete last row.
+  const bf=clone();bf.columns=3;bf.launchers=bf.launchers.slice(0,5);
+  const bw=await W.buildWidget(bf,layout);
+  const bouter=bw.children[0].children[1];assert.equal(bouter.children.length,2);
+  const bcells=bouter.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  assert.equal(bcells.length,6);
+  assert.equal(bcells[5].url,undefined);
+  assert.equal(bcells[5].backgroundImage,undefined);
+  assert.deepEqual(bcells.slice(0,5).map(x=>x.url),bf.launchers.map(W.tapUrl));
+  const single=clone();single.columns=1;single.launchers=single.launchers.slice(0,1);
+  const sw=await W.buildWidget(single,layout);
+  assert.equal(sw.children[0].children[1].children.length,2);
 });
 test("Safari callback only opens cached web targets, and preview falls back",async()=>{
   mocks();W.writeCache(feed);globalThis.config.runsInWidget=false;globalThis.args.queryParameters.web=feed.launchers[0].url;await W.main();assert.deepEqual(events,[feed.launchers[0].url,"complete"]);
@@ -202,24 +298,17 @@ test("Safari callback only opens cached web targets, and preview falls back",asy
   mocks();globalThis.config.runsInWidget=false;failPreview=true;globalThis.Keychain.contains=()=>false;await W.main();assert.deepEqual(events,["preview","large-preview","complete"]);
 });
 
-test("native appearance colors do not alter the supplied Board JSON",async()=>{
+test("low-stimulation palette does not alter the supplied Board JSON",async()=>{
   mocks();
   const f=clone();
   const original=structuredClone(f.board);
   const layout=W.layoutFor("extraLargePortrait",440);
   const w=await W.buildWidget(f,layout);
-  assert.equal(w.backgroundColor.light.hex,"#E4EBEF");
-  assert.equal(w.backgroundColor.dark.hex,"#172833");
-  const cell=w.children.filter(x=>x instanceof Stack)[0].children.filter(x=>x instanceof Stack)[0];
-  const label=cell.children.filter(x=>x instanceof Stack)[1].children[1];
-  assert.equal(label.textColor.light.hex,"#314D60");
-  assert.equal(label.textColor.dark.hex,"#D6E5EC");
+  assert.equal(w.backgroundColor.hex,"#121A20");
   assert.deepEqual(f.board,original);
-  assert.deepEqual(w.children[0].image,W.drawBoard(original));
-  // Any old optional alternate board must be ignored.
   f.darkBoard={...f.board,objects:[]};
   const next=await W.buildWidget(f,layout);
-  assert.deepEqual(next.children[0].image,w.children[0].image);
+  assert.deepEqual(next.children[0].children[1].children[0].backgroundImage,w.children[0].children[1].children[0].backgroundImage);
   delete f.widgetUrl;
   const untargeted=await W.buildWidget(f,layout);
   assert.equal(untargeted.url,undefined);

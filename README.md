@@ -45,7 +45,26 @@ iPhone → Loader → Client → Data source
 
 The client reads data from your server. It uses cached data when the server is offline. The loader updates the client automatically.
 
-The widget displays Board JSON and 16 launcher icons. See the [feed specification](protocol/README.md).
+The screen is a list of slots. Each slot is one component, and the
+client renders them in order:
+
+- `board`: a Board JSON (landscape or portrait), optional link
+- `icon-grid`: launchers with icons and labels
+- `text-grid`: launchers as text only
+- `text`: a single line of text, optional link
+
+Slots stack vertically, or horizontally with `direction:"horizontal"`.
+Each slot's `weight` shares the main axis. `theme:"muted"` is a dark,
+low-stimulation palette; the default `theme:"system"` is the dark
+chrome palette. Launcher count is generic (1-64) and `columns`
+(1-8, default 4) sets grid width. Patterns such as one full board,
+two boards, board plus icon grid, grid only, and text only are all
+slot combinations. Rendering slices the composed canvas per tap
+target, so every board, text, and grid cell keeps its own link.
+
+Legacy feeds (`board` + `launchers`, optional `mode:"grid"|"board"`)
+still work and map to two slots. See the
+[feed specification](protocol/README.md).
 
 ## Development
 
@@ -54,5 +73,3 @@ npm test
 ```
 
 Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your shell and run `npm run test:live`. Actual iPhone drawing and launching still need a device test. See the [feed specification](protocol/README.md).
-
-Sample icons: [Twemoji](https://github.com/twitter/twemoji), copyright Twitter, Inc. and other contributors, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
