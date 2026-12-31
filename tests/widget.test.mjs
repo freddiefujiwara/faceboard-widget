@@ -161,7 +161,7 @@ test("cache, data and icons handle offline or invalid sources",async()=>{
 });
 test("entry point constructs portrait Board JSON slices with each tap target; no auto launches",async()=>{
   mocks();await W.main();const widget=events[0];
-  assert.equal(events[1],"complete");assert.equal(widget.url,"https://example.com/");
+  assert.equal(events[1],"complete");assert.equal(widget.url,undefined); // cell links win over whole-widget target
   const layout=W.layoutFor("extraLargePortrait",440);
   assert.equal(layout.width,360);assert.equal(layout.height,600);assert.equal(layout.portrait,true);
   assert.deepEqual(widget.padding,[0,0,0,0]);
@@ -418,4 +418,28 @@ test("text-grid labels share one size and never wrap mid-word",()=>{
   const shortLabels=W.composeSlots(short,layout,[]).board.objects
     .filter(o=>o.id.includes("launcher"));
   assert.ok(shortLabels.every(o=>o.h===shortLabels[0].h&&o.h<=34));
+});
+
+test("cell taps are not swallowed by the whole-widget target",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const f={version:1,theme:"system",widgetUrl:"https://example.com/whole",slots:[
+    {type:"board",board:feed.board,url:"https://example.com/board",weight:430},
+    {type:"icon-grid",columns:4,weight:770,launchers:
+      ["One","Two"].map(name=>({name,type:"app",url:"demoapp://",icon:"https://example.com/i.png"}))}]};
+  const w=await W.buildWidget(f,layout);
+  assert.equal(w.url,undefined);
+  const cells=w.children[0].children[1].children[1].children
+    .flatMap(r=>r.children.filter(c=>c instanceof Stack));
+  for(const cell of cells.slice(0,2)){
+    assert.equal(cell.url,"demoapp://");
+    const link=cell.children.find(c=>c instanceof Stack);
+    assert.ok(link);assert.equal(link.url,"demoapp://");
+    assert.equal(link.backgroundImage,cell.backgroundImage);
+    assert.equal(link.size.width,cell.size.width);
+  }
+  // No slot targets: the whole-widget target still applies.
+  const plain={version:1,widgetUrl:"https://example.com/whole",
+    slots:[{type:"text",text:"hello"}]};
+  assert.equal((await W.buildWidget(plain,layout)).url,"https://example.com/whole");
 });

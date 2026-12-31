@@ -363,8 +363,12 @@ async function buildWidget(feed,layout) {
   const {board,regions,extras,palette}=composeSlots(feed,layout,icons);
   const w=makeWidget();
   w.backgroundColor=new Color(palette.bg);
-  // Whole-widget tap target comes from the feed; unset means no target.
-  if(feed.widgetUrl) w.url=feed.widgetUrl;
+  // Cell links win over the whole-widget target: ListWidget.url
+  // overrides the widget configuration and, in the extra-large
+  // portrait family, swallows cell taps (every cell opened the
+  // whole-widget URL). Only set it when no slot has its own target.
+  const hasSlotTargets=slots.some(slot=>slot.url || slot.launchers);
+  if(feed.widgetUrl && !hasSlotTargets) w.url=feed.widgetUrl;
   const scale=Math.min(layout.width/layout.canvas.w,layout.height/layout.canvas.h);
   const wrapper=w.addStack();wrapper.layoutHorizontally();wrapper.spacing=0;
   wrapper.addSpacer();
@@ -390,11 +394,22 @@ async function buildWidget(feed,layout) {
           cell.size=new Size(cellW*scale,rowH*scale);
           cell.backgroundColor=new Color(palette.bg);
           if (idx < slot.launchers.length) {
-            cell.url=tapUrl(slot.launchers[idx]);
+            const target=tapUrl(slot.launchers[idx]);
+            cell.url=target;
             cell.backgroundImage=drawBoard(board,
               {x:region.x+col*cellW,y:region.y+row*rowH,w:cellW,h:rowH},extras);
+            // Inner link stack filling the cell, as in the pre-slot
+            // layout whose taps worked: a background-image slice with
+            // only a spacer child let taps fall through to the
+            // whole-widget target.
+            const link=cell.addStack();link.layoutVertically();link.spacing=0;
+            link.size=new Size(cellW*scale,rowH*scale);
+            link.url=target;
+            link.backgroundImage=cell.backgroundImage;
+            link.addSpacer();
+          } else {
+            cell.addSpacer();
           }
-          cell.addSpacer();
         }
       }
     }
