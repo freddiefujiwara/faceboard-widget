@@ -83,7 +83,8 @@ class DrawContext{
   setFillColor(c){this.color=c}fillRect(r){this.ops.push(["rect",r])}fillEllipse(r){this.ops.push(["ellipse",r])}
   addPath(p){this.path=p}fillPath(){this.ops.push(["polygon",this.path])}
   setStrokeColor(){}setLineWidth(){}strokePath(){this.ops.push(["line",this.path])}
-  setTextColor(){}setFont(){}drawTextInRect(t,r){this.ops.push(["text",t,r])}
+  setTextColor(){}setFont(){}setTextAlignedCenter(){this.align="center"}setTextAlignedLeft(){this.align="left"}
+  drawTextInRect(t,r){this.ops.push(["text",t,r,this.align])}
   drawImageInRect(i,r){this.ops.push(["image",i,r])}getImage(){return {ops:this.ops,size:this.size}}
 }
 class Stack{
@@ -442,4 +443,28 @@ test("cell taps are not swallowed by the whole-widget target",async()=>{
   const plain={version:1,widgetUrl:"https://example.com/whole",
     slots:[{type:"text",text:"hello"}]};
   assert.equal((await W.buildWidget(plain,layout)).url,"https://example.com/whole");
+});
+
+test("grid labels are center-aligned in their cells",()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const names=["AAA","BBBBBBB","CCCC","DDDDDDDDDDD"];
+  for(const type of ["icon-grid","text-grid"]){
+    const f={version:1,slots:[{type,columns:4,launchers:
+      names.map(name=>({name,type:"app",url:"demoapp://",icon:"https://example.com/i.png"}))}]};
+    const {board}=W.composeSlots(f,layout,names.map(()=>({bitmap:"i"})));
+    const labels=board.objects.filter(o=>o.id.includes("launcher"));
+    assert.deepEqual(labels.map(o=>o.text),names);
+    labels.forEach((o,index)=>{
+      assert.equal(o.align,"center");
+      // Draw rect spans the cell, so center alignment lands on the
+      // cell center (under the icon), not left of it.
+      assert.equal(o.x+o.w/2,(index%4+0.5)*(675/4));
+    });
+    // Drawing honors the alignment; board text stays left-aligned.
+    const ops=W.drawBoard(board).ops.filter(x=>x[0]==="text");
+    assert.ok(ops.every(x=>x[3]==="center"));
+  }
+  const boardOps=W.drawBoard(feed.board).ops.filter(x=>x[0]==="text");
+  assert.ok(boardOps.length>0&&boardOps.every(x=>x[3]==="left"));
 });
