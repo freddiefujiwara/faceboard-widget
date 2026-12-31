@@ -168,6 +168,19 @@ function tapUrl(launcher) {
   return launcher.url;
 }
 // Only the widget chrome follows the system. Board JSON is drawn as supplied.
+function iconBackground(image,width,height) {
+  // Compose the icon onto a transparent canvas with the icon row's aspect
+  // ratio, centered at the usual icon size. Used as the row's
+  // backgroundImage so no WidgetImage sits in the tap path: on extra-large
+  // portrait an image element absorbed center taps and they fell through to
+  // the whole-widget URL, while the label (WidgetText) worked.
+  const scale=3,ctx=new DrawContext();
+  ctx.size=new Size(width*scale,height*scale);
+  ctx.opaque=false;
+  ctx.respectScreenScale=false;
+  ctx.drawImageInRect(image,new Rect((width-height)/2*scale,0,height*scale,height*scale));
+  return ctx.getImage();
+}
 function themeColor(light,dark) {
   return Color.dynamic(new Color(light),new Color(dark));
 }
@@ -221,18 +234,16 @@ async function buildWidget(feed,layout) {
       iconRow.backgroundColor=themeColor("#E4EBEF","#172833");
       iconRow.layoutHorizontally();iconRow.centerAlignContent();iconRow.spacing=0;
       iconRow.size=new Size(cellWidth,layout.iconSize);
-      iconRow.addSpacer();
       if(icons[idx]){
-        // No url on the image itself: WidgetImage links are only documented
-        // for medium/large widgets, and on extra-large portrait a tap on the
-        // icon often fell through to the whole-widget URL while the label
-        // (WidgetText) worked. Leaving the image untargeted lets the
-        // surrounding iconRow/cell stack link handle the tap.
-        const icon=iconRow.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
+        // Background image, not a WidgetImage element: the image element
+        // absorbed taps at the icon center even without a url of its own.
+        iconRow.backgroundImage=iconBackground(icons[idx],cellWidth,layout.iconSize);
+        iconRow.addSpacer();
       }else{
+        iconRow.addSpacer();
         const fallback=iconRow.addText("●");fallback.url=target;fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
+        iconRow.addSpacer();
       }
-      iconRow.addSpacer();
       cell.addSpacer(4);
       const labelRow=cell.addStack();
       labelRow.url=target;
@@ -270,4 +281,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,themeColor,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,themeColor,iconBackground,buildWidget,main};
