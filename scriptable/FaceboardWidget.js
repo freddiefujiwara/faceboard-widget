@@ -3,7 +3,6 @@ const KEY = "FACEBOARD_WIDGET_FEED_URL";
 const CACHE = "faceboard-widget-last.json";
 const SETUP_URL = "scriptable:///run/FaceboardWidgetSetup";
 const LOADER_URL = "scriptable:///run/FaceboardWidgetLoader";
-const SMARTBOARD_URL = "https://freddiefujiwara.com/smartboard/";
 
 function httpsUrl(value, fragments = false) {
   if (typeof value !== "string" || /[\s\\]/.test(value)) return false;
@@ -45,6 +44,7 @@ function validBoard(board) {
 function validFeed(feed) {
   return !!feed && feed.version === 1 && validBoard(feed.board) &&
     (feed.boardUrl === undefined || httpsUrl(feed.boardUrl,true)) &&
+    (feed.widgetUrl === undefined || httpsUrl(feed.widgetUrl,true)) &&
     Array.isArray(feed.launchers) && feed.launchers.length === 16 &&
     feed.launchers.every(l => !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
       httpsUrl(l.icon) && validTarget(l.type, l.url));
@@ -190,7 +190,8 @@ function notice(message) {
 async function buildWidget(feed,layout) {
   if(!layout) return notice("大きいウィジェットを選択してください");
   const w=makeWidget();
-  w.url=SMARTBOARD_URL;
+  // Whole-widget tap target comes from the feed; unset means no target.
+  if(feed.widgetUrl) w.url=feed.widgetUrl;
   w.setPadding(layout.padding,layout.padding,layout.padding,layout.padding);
   const top=w.addImage(drawBoard(feed.board));
   top.imageSize=fitBoard(feed.board,layout.width,layout.boardHeight);
@@ -198,18 +199,26 @@ async function buildWidget(feed,layout) {
   if(feed.boardUrl) top.url=webTap(feed.boardUrl);
   w.addSpacer(layout.boardGap);
   const icons=await Promise.all(feed.launchers.map(l=>loadIcon(l.icon)));
-  const cellWidth=(layout.width-3*layout.gap)/4;
+  // Cover the whole grid rectangle with cells: absorb the inter-cell and
+  // inter-row gaps into the cells and paint each cell with the widget
+  // background color. Transparent stacks and spacers are not reliable tap
+  // targets, so taps on cell margins fell through to the widget URL.
+  const cellWidth=layout.width/4;
+  const contentHeight=layout.iconSize+4+layout.font+4;
+  const topPad=Math.max(0,(layout.cellHeight-contentHeight)/2);
   for(let row=0;row<4;row++){
+    const rowGap=row<3?layout.gap:0;
     const r=w.addStack();r.layoutHorizontally();r.centerAlignContent();r.spacing=0;
-    r.addSpacer();
     for(let col=0;col<4;col++){
       const idx=row*4+col,l=feed.launchers[idx];
-      const cell=r.addStack();cell.layoutVertically();cell.centerAlignContent();cell.size=new Size(cellWidth,layout.cellHeight);
+      const cell=r.addStack();cell.layoutVertically();cell.centerAlignContent();cell.size=new Size(cellWidth,layout.cellHeight+rowGap);
       const target=tapUrl(l);
       cell.url=target;cell.spacing=0;
-      cell.addSpacer();
+      cell.backgroundColor=themeColor("#E4EBEF","#172833");
+      cell.addSpacer(topPad);
       const iconRow=cell.addStack();
       iconRow.url=target;
+      iconRow.backgroundColor=themeColor("#E4EBEF","#172833");
       iconRow.layoutHorizontally();iconRow.centerAlignContent();iconRow.spacing=0;
       iconRow.size=new Size(cellWidth,layout.iconSize);
       iconRow.addSpacer();
@@ -222,16 +231,14 @@ async function buildWidget(feed,layout) {
       cell.addSpacer(4);
       const labelRow=cell.addStack();
       labelRow.url=target;
+      labelRow.backgroundColor=themeColor("#E4EBEF","#172833");
       labelRow.layoutHorizontally();labelRow.centerAlignContent();labelRow.spacing=0;
       labelRow.size=new Size(cellWidth,layout.font+4);
       labelRow.addSpacer();
       const label=labelRow.addText(l.name);label.url=target;label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
       labelRow.addSpacer();
-      cell.addSpacer();
-      if(col!==3) r.addSpacer(layout.gap);
+      cell.addSpacer(layout.cellHeight-contentHeight-topPad+rowGap);
     }
-    r.addSpacer();
-    if(row!==3) w.addSpacer(layout.gap);
   }
   return w;
 }

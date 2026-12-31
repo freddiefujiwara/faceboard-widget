@@ -42,6 +42,8 @@ test("board validation rejects malformed content and supports static shapes",()=
   assert.equal(W.validBoard(board(base("image",{src:"data:image/png;base64,aA=="}))),true);
   assert.equal(W.validBoard(board(base("polygon",{points:[[0,0],[0,1],[1,1]]}))),true);
   const f=clone();delete f.boardUrl;assert.equal(W.validFeed(f),true);
+  const g=clone();delete g.widgetUrl;assert.equal(W.validFeed(g),true);
+  const h=clone();h.widgetUrl="http://x";assert.equal(W.validFeed(h),false);
 });
 class Size{constructor(width,height){Object.assign(this,{width,height})}}
 class Rect{constructor(x,y,width,height){Object.assign(this,{x,y,width,height})}}
@@ -131,7 +133,7 @@ test("cache, data and icons handle offline or invalid sources",async()=>{
 });
 test("entry point constructs 4 by 4 with each tap target; no auto launches",async()=>{
   mocks();await W.main();const widget=events[0];
-  assert.equal(events[1],"complete");assert.equal(widget.url,"https://freddiefujiwara.com/smartboard/");assert.equal(widget.children[0].url,W.webTap(feed.boardUrl));
+  assert.equal(events[1],"complete");assert.equal(widget.url,"https://example.com/");assert.equal(widget.children[0].url,W.webTap(feed.boardUrl));
   const rows=widget.children.filter(x=>x instanceof Stack);assert.equal(rows.length,4);
   assert.equal(rows.flatMap(x=>x.children.filter(c=>c instanceof Stack)).length,16);
   const cells=rows.flatMap(x=>x.children.filter(c=>c instanceof Stack));
@@ -146,11 +148,24 @@ test("entry point constructs 4 by 4 with each tap target; no auto launches",asyn
   assert.equal(widget.children[0].imageSize.width,360);
   const total=widget.children[0].imageSize.height+layout.boardGap+4*layout.cellHeight+3*layout.gap+2*layout.padding;
   assert.ok(total>=590&&total<=610);
-  for(const cell of cells) assert.equal(cell.size.height,88);
+  // Cells cover the whole grid rectangle: inter-cell and inter-row gaps are
+  // absorbed into the cells and each cell is painted with the widget
+  // background so margins are tap targets, not fall-through to the widget URL.
+  for(const [index,cell] of cells.entries()){
+    assert.equal(cell.size.width,90);
+    assert.equal(cell.size.height,index<12?94:88);
+    assert.equal(cell.backgroundColor.light.hex,"#E4EBEF");
+    assert.equal(cell.backgroundColor.dark.hex,"#172833");
+    const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
+    assert.equal(iconRow.backgroundColor.light.hex,"#E4EBEF");
+    assert.equal(labelRow.backgroundColor.light.hex,"#E4EBEF");
+    assert.equal(cell.children[0].gap,8);
+    assert.equal(cell.children.at(-1).gap,index<12?14:8);
+  }
   for(const row of rows){
     assert.equal(row.spacing,0);
-    assert.equal(row.children[0].gap,undefined);
-    assert.equal(row.children.at(-1).gap,undefined);
+    assert.equal(row.children.length,4);
+    assert.ok(row.children.every(c=>c instanceof Stack));
   }
   for(const [index,cell] of cells.entries()){
     const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
@@ -197,4 +212,7 @@ test("native appearance colors do not alter the supplied Board JSON",async()=>{
   f.darkBoard={...f.board,objects:[]};
   const next=await W.buildWidget(f,layout);
   assert.deepEqual(next.children[0].image,w.children[0].image);
+  delete f.widgetUrl;
+  const untargeted=await W.buildWidget(f,layout);
+  assert.equal(untargeted.url,undefined);
 });
