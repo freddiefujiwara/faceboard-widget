@@ -74,10 +74,20 @@ function validLaunchers(list,iconRequired) {
 function validColumns(columns) {
   return columns === undefined || (Number.isInteger(columns) && columns >= 1 && columns <= 8);
 }
+// A board/text slot link takes the same targets as a launcher cell:
+// an HTTPS URL, a shortcuts:// run-shortcut URL, or a native app
+// scheme. The kind is inferred from the URL itself, so feeds only
+// set "url" on the slot. Grid slots keep per-cell links and take
+// no slot-level url.
+function validSlotUrl(url) {
+  return httpsUrl(url,true) || validTarget("shortcut",url) ||
+    validTarget("app",url);
+}
 function validSlot(slot) {
   if (!slot || (slot.weight !== undefined &&
       !(typeof slot.weight === "number" && Number.isFinite(slot.weight) && slot.weight > 0 && slot.weight <= 10000)) ||
-      (slot.url !== undefined && !httpsUrl(slot.url,true))) return false;
+      (slot.url !== undefined &&
+        (!["board","text"].includes(slot.type) || !validSlotUrl(slot.url)))) return false;
   switch (slot.type) {
     case "board": return validBoard(slot.board);
     case "icon-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,true);
@@ -103,7 +113,7 @@ function validFeed(feed) {
 function feedWebTargets(feed) {
   const targets=[];
   for (const slot of feedSlots(feed)) {
-    if (slot.url) targets.push(slot.url);
+    if (slot.url && httpsUrl(slot.url,true)) targets.push(slot.url);
     if (slot.launchers) for (const l of slot.launchers) if (l.type === "web") targets.push(l.url);
   }
   return targets;
@@ -231,6 +241,13 @@ function tapUrl(launcher) {
   // "prefs:root" form often fails and the tap falls through to the widget URL.
   if (/^(?:app-)?prefs:root$/i.test(launcher.url)) return "App-prefs:";
   return launcher.url;
+}
+function slotTapUrl(url) {
+  // HTTPS slot links open through the Loader so fragment-bearing
+  // (magic) links reach Safari intact; app and shortcut links open
+  // directly, as grid cells do.
+  if (httpsUrl(url,true)) return webTap(url);
+  return tapUrl({url});
 }
 // Palettes: "muted" is dark and low-stimulation (supplied boards are
 // dimmed and their text softened); "system" is the dark chrome palette.
@@ -382,9 +399,22 @@ async function buildWidget(feed,layout) {
     slotStack.size=new Size(region.w*scale,region.h*scale);
     slotStack.backgroundColor=new Color(palette.bg);
     if (slot.type === "board" || slot.type === "text") {
-      if (slot.url) slotStack.url=webTap(slot.url);
       slotStack.backgroundImage=drawBoard(board,region,extras);
-      slotStack.addSpacer();
+      if (slot.url) {
+        const target=slotTapUrl(slot.url);
+        slotStack.url=target;
+        // Inner link stack filling the slot, as grid cells do: a
+        // background-image slice with only a spacer child lets the
+        // tap fall through to the default widget action instead of
+        // opening the slot URL.
+        const link=slotStack.addStack();link.layoutVertically();link.spacing=0;
+        link.size=new Size(region.w*scale,region.h*scale);
+        link.url=target;
+        link.backgroundImage=slotStack.backgroundImage;
+        link.addSpacer();
+      } else {
+        slotStack.addSpacer();
+      }
     } else {
       const cols=slot.columns || 4, rows=Math.ceil(slot.launchers.length/cols);
       const cellW=region.w/cols, rowH=region.h/rows;
@@ -442,4 +472,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,composeSlots,buildWidget,main};

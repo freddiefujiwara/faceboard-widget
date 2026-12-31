@@ -468,3 +468,49 @@ test("grid labels are center-aligned in their cells",()=>{
   const boardOps=W.drawBoard(feed.board).ops.filter(x=>x[0]==="text");
   assert.ok(boardOps.length>0&&boardOps.every(x=>x[3]==="left"));
 });
+
+test("board slot url takes web, shortcut and app targets and fills the slot",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const targets=[
+    ["https://example.com/board#magic=demo",W.webTap("https://example.com/board#magic=demo")],
+    ["shortcuts://run-shortcut?name=Demo","shortcuts://run-shortcut?name=Demo"],
+    ["demoapp://open","demoapp://open"],
+    ["prefs:root","App-prefs:"],
+  ];
+  for(const [url,target] of targets){
+    const f={version:1,slots:[
+      {type:"board",board:feed.board,url,weight:430},
+      {type:"icon-grid",columns:4,weight:770,launchers:
+        [{name:"One",type:"app",url:"demoapp://",icon:"https://example.com/i.png"}]}]};
+    assert.equal(W.validFeed(f),true,url);
+    assert.equal(W.slotTapUrl(url),target);
+    const w=await W.buildWidget(f,layout);
+    assert.equal(w.url,undefined);
+    const top=w.children[0].children[1].children[0];
+    assert.equal(top.url,target);
+    // Inner link fills the whole board slot so the tap opens the
+    // slot URL instead of falling through to the default action.
+    const link=top.children.find(c=>c instanceof Stack);
+    assert.ok(link);assert.equal(link.url,target);
+    assert.equal(link.backgroundImage,top.backgroundImage);
+    assert.equal(link.size.width,top.size.width);
+    assert.equal(link.size.height,top.size.height);
+    // Grid cells keep their own targets.
+    const cell=w.children[0].children[1].children[1].children[0].children[0];
+    assert.equal(cell.url,"demoapp://");
+  }
+  // Only HTTPS slot links are web targets for the Loader round trip.
+  const mixed={version:1,slots:[
+    {type:"board",board:feed.board,url:"demoapp://open"},
+    {type:"text",text:"x",url:"https://example.com/text"}]};
+  assert.deepEqual(W.feedWebTargets(mixed),["https://example.com/text"]);
+  // Dangerous schemes and slot-level grid urls are rejected.
+  for(const url of ["http://x","javascript://x","file:///x","scriptable:///run/X",
+    "shortcuts://run-shortcut","tel://123","https://exa mple.com"]){
+    assert.equal(W.validFeed({version:1,slots:[{type:"board",board:feed.board,url}]}),false,url);
+  }
+  assert.equal(W.validFeed({version:1,slots:[
+    {type:"icon-grid",url:"https://example.com/grid",launchers:
+      [{name:"One",type:"app",url:"demoapp://",icon:"https://example.com/i.png"}]}]}),false);
+});
