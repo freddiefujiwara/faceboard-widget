@@ -161,7 +161,11 @@ function webTap(url) { return LOADER_URL+"?web="+encodeURIComponent(url); }
 function tapUrl(launcher) {
   // Only fragment-bearing web targets (magic links) go through the Loader,
   // which opens the cached URL in Safari; plain web targets open directly.
-  return launcher.type==="web" && launcher.url.includes("#") ? webTap(launcher.url) : launcher.url;
+  if (launcher.type==="web" && launcher.url.includes("#")) return webTap(launcher.url);
+  // Scriptable opens Settings via "App-prefs:" (capital A); the feed's
+  // "prefs:root" form often fails and the tap falls through to the widget URL.
+  if (/^(?:app-)?prefs:root$/i.test(launcher.url)) return "App-prefs:";
+  return launcher.url;
 }
 // Only the widget chrome follows the system. Board JSON is drawn as supplied.
 function themeColor(light,dark) {
@@ -201,24 +205,27 @@ async function buildWidget(feed,layout) {
     for(let col=0;col<4;col++){
       const idx=row*4+col,l=feed.launchers[idx];
       const cell=r.addStack();cell.layoutVertically();cell.centerAlignContent();cell.size=new Size(cellWidth,layout.cellHeight);
-      cell.url=tapUrl(l);cell.spacing=0;
+      const target=tapUrl(l);
+      cell.url=target;cell.spacing=0;
       cell.addSpacer();
       const iconRow=cell.addStack();
+      iconRow.url=target;
       iconRow.layoutHorizontally();iconRow.centerAlignContent();iconRow.spacing=0;
       iconRow.size=new Size(cellWidth,layout.iconSize);
       iconRow.addSpacer();
       if(icons[idx]){
-        const icon=iconRow.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
+        const icon=iconRow.addImage(icons[idx]);icon.url=target;icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
       }else{
-        const fallback=iconRow.addText("●");fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
+        const fallback=iconRow.addText("●");fallback.url=target;fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
       }
       iconRow.addSpacer();
       cell.addSpacer(4);
       const labelRow=cell.addStack();
+      labelRow.url=target;
       labelRow.layoutHorizontally();labelRow.centerAlignContent();labelRow.spacing=0;
       labelRow.size=new Size(cellWidth,layout.font+4);
       labelRow.addSpacer();
-      const label=labelRow.addText(l.name);label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
+      const label=labelRow.addText(l.name);label.url=target;label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
       labelRow.addSpacer();
       cell.addSpacer();
       if(col!==3) r.addSpacer(layout.gap);
