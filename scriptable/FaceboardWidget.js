@@ -43,6 +43,11 @@ function validBoard(board) {
 }
 // The screen is a list of slots. Each slot is one component:
 //   {type:"board", board:<Board JSON>, url?, weight?}
+// A board slot may instead (or also) carry boardLight and
+// boardDark variants; the client picks by resolved appearance:
+// light palette -> boardLight, dark/muted palette -> boardDark,
+// falling back to board, then to the other variant. A single
+// board keeps working under every theme.
 //   {type:"icon-grid", launchers:[...], columns?, weight?}
 //   {type:"text-grid", launchers:[...], columns?, weight?}
 //   {type:"text", text:"...", url?, weight?}
@@ -58,7 +63,8 @@ function feedTheme(feed) { return feed.theme || (feedMode(feed) === "board" ? "m
 function feedDirection(feed) { return feed.direction || "vertical"; }
 function feedSlots(feed) {
   if (feed.slots) return feed.slots;
-  const board={type:"board",board:feed.board,url:feed.boardUrl,weight:430};
+  const board={type:"board",board:feed.board,boardLight:feed.boardLight,
+    boardDark:feed.boardDark,url:feed.boardUrl,weight:430};
   const grid={type:feedMode(feed) === "board" ? "text-grid" : "icon-grid",
     launchers:feed.launchers,columns:feedColumns(feed),weight:770};
   return [board,grid];
@@ -84,13 +90,20 @@ function validSlotUrl(url) {
   return httpsUrl(url,true) || validTarget("shortcut",url) ||
     validTarget("app",url);
 }
+// At least one of board/boardLight/boardDark, and every supplied
+// variant must itself be a valid board.
+function validBoardVariants(source) {
+  const boards=[source.board,source.boardLight,source.boardDark]
+    .filter(board=>board !== undefined);
+  return boards.length > 0 && boards.every(validBoard);
+}
 function validSlot(slot) {
   if (!slot || (slot.weight !== undefined &&
       !(typeof slot.weight === "number" && Number.isFinite(slot.weight) && slot.weight > 0 && slot.weight <= 10000)) ||
       (slot.url !== undefined &&
         (!["board","text"].includes(slot.type) || !validSlotUrl(slot.url)))) return false;
   switch (slot.type) {
-    case "board": return validBoard(slot.board);
+    case "board": return validBoardVariants(slot);
     case "icon-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,true);
     case "text-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,false);
     case "text": return typeof slot.text === "string" && slot.text.length <= 200;
@@ -106,7 +119,7 @@ function validFeed(feed) {
     return Array.isArray(feed.slots) && feed.slots.length >= 1 && feed.slots.length <= 8 &&
       feed.slots.every(validSlot);
   }
-  return validBoard(feed.board) &&
+  return validBoardVariants(feed) &&
     [undefined,"grid","board"].includes(feed.mode) && validColumns(feed.columns) &&
     (feed.boardUrl === undefined || httpsUrl(feed.boardUrl,true)) &&
     validLaunchers(feed.launchers,feedMode(feed) !== "board");
@@ -278,6 +291,14 @@ function paletteFor(feed,darkAppearance) {
   const dark=darkAppearance === undefined ? detectDarkAppearance() : darkAppearance;
   return PALETTES[dark ? "dark" : "light"];
 }
+// Pick the board variant for the resolved palette. "muted" is a
+// dark palette, so it takes boardDark (then dimmed as before).
+// Missing variants fall back to the single board, then to the
+// other variant, so one-board feeds never break.
+function slotBoard(slot,palette) {
+  if (palette.name === "light") return slot.boardLight || slot.board || slot.boardDark;
+  return slot.boardDark || slot.board || slot.boardLight;
+}
 // Background for native stacks: a dynamic color under "system" so
 // iOS resolves it per appearance, a fixed color otherwise. Canvas
 // slices are images and cannot do this; their colors are baked by
@@ -342,11 +363,12 @@ function composeSlots(feed,layout,icons,darkAppearance) {
     regions.push({slot,...region});
     const prefix="slot"+slotIndex+"-";
     if (slot.type === "board") {
-      const size=boardSize(slot.board);
+      const supplied=slotBoard(slot,palette);
+      const size=boardSize(supplied);
       const scale=Math.min(region.w/size.width,region.h/size.height);
       const ox=region.x+(region.w-size.width*scale)/2;
       const oy=region.y+(region.h-size.height*scale)/2;
-      for (const o of slot.board.objects) {
+      for (const o of supplied.objects) {
         const copy={...o,id:prefix+o.id,x:ox+o.x*scale,y:oy+o.y*scale,w:o.w*scale,h:o.h*scale};
         if (palette.dim && o.type === "rect" && o.w>=size.width*0.9 && o.h>=size.height*0.9) copy.color=palette.bg;
         if (palette.dim && o.type === "text") copy.color=palette.fg;
@@ -505,4 +527,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,slotBoard,composeSlots,buildWidget,main};

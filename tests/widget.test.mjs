@@ -579,3 +579,67 @@ test("light/dark fixed themes and system appearance resolution",async()=>{
   assert.equal(events[0].backgroundColor.light.hex,"#FFFFFF");
   assert.equal(events[0].backgroundColor.dark.hex,"#172833");
 });
+
+test("board light/dark variants follow the resolved appearance",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const variant=(id,color,text)=>({schema:2,demo:true,orientation:"portrait",objects:[
+    {id,type:"rect",x:0,y:0,w:675,h:1200,color},
+    {id:id+"-label",type:"text",text,x:10,y:10,w:300,h:40,color:"#888888"}]});
+  const lightBoard=variant("light-bg","#FFFFFF","Light board");
+  const darkBoard=variant("dark-bg","#101010","Dark board");
+  const single=variant("single-bg","#445566","Single board");
+  const slot={type:"board",boardLight:lightBoard,boardDark:darkBoard};
+  const texts=c=>c.board.objects.filter(o=>o.type==="text").map(o=>o.text);
+  // Both variants: fixed themes and system pick by appearance.
+  for(const [theme,appearance,want] of [
+    ["light",undefined,"Light board"],["dark",undefined,"Dark board"],
+    ["system",false,"Light board"],["system",true,"Dark board"],
+    // In a widget the appearance is unreadable: dark fallback.
+    ["system",undefined,"Dark board"],
+    // Muted is a dark palette: dark variant, dimmed.
+    ["muted",undefined,"Dark board"]]){
+    const f={version:1,theme,slots:[slot]};
+    assert.equal(W.validFeed(f),true,theme);
+    const c=W.composeSlots(f,layout,[],appearance);
+    assert.deepEqual(texts(c),[want],theme+" "+appearance);
+    assert.equal(c.board.objects.some(o=>o.id.endsWith("dim")),theme==="muted",theme);
+  }
+  // Muted softens the dark variant's text like a single board.
+  const muted=W.composeSlots({version:1,theme:"muted",slots:[slot]},layout,[]);
+  assert.equal(muted.board.objects.find(o=>o.type==="text").color,"#A8BCC6");
+  // Fallbacks: single board under both, one variant only, and the
+  // plain board wins over the other variant when both are present.
+  for(const [s,theme,want] of [
+    [{type:"board",board:single},"light","Single board"],
+    [{type:"board",board:single},"dark","Single board"],
+    [{type:"board",boardLight:lightBoard},"dark","Light board"],
+    [{type:"board",boardDark:darkBoard},"light","Dark board"],
+    [{type:"board",board:single,boardDark:darkBoard},"light","Single board"],
+    [{type:"board",board:single,boardLight:lightBoard},"dark","Single board"]]){
+    const f={version:1,theme,slots:[s]};
+    assert.equal(W.validFeed(f),true);
+    assert.deepEqual(texts(W.composeSlots(f,layout,[])),[want]);
+  }
+  // Validation: at least one variant, every supplied one valid.
+  for(const s of [{type:"board"},
+    {type:"board",boardLight:{schema:9}},
+    {type:"board",boardDark:null},
+    {type:"board",board:{schema:9},boardLight:lightBoard,boardDark:darkBoard}]){
+    assert.equal(W.validFeed({version:1,slots:[s]}),false);
+  }
+  // Legacy form carries the variants too, and still accepts one board.
+  const legacy={version:1,theme:"light",mode:"board",
+    boardLight:lightBoard,boardDark:darkBoard,launchers:feed.launchers};
+  assert.equal(W.validFeed(legacy),true);
+  assert.deepEqual(texts(W.composeSlots(legacy,layout,[]))
+    .filter(t=>t.endsWith("board")),["Light board"]);
+  assert.equal(W.validFeed({...legacy,theme:"dark"}),true);
+  assert.deepEqual(texts(W.composeSlots({...legacy,theme:"dark"},layout,[]))
+    .filter(t=>t.endsWith("board")),["Dark board"]);
+  const legacyBad={...legacy};delete legacyBad.boardLight;delete legacyBad.boardDark;
+  assert.equal(W.validFeed(legacyBad),false);
+  // The widget builds from a variant feed end to end.
+  const w=await W.buildWidget({version:1,theme:"light",slots:[slot]},layout);
+  assert.equal(w.backgroundColor.hex,"#FFFFFF");
+});

@@ -25,6 +25,18 @@ GET an HTTPS URL. The response is JSON.
 - slots: 1-8 components in order. Each has an optional weight
   (share of the main axis, default 1) and is one of:
   - board: {type:"board", board:<Board JSON schema 1 or 2>, url?}
+    A board slot may instead (or also) carry boardLight and
+    boardDark variants. The client picks by resolved appearance:
+    "light" (or "system" in light appearance) uses boardLight,
+    "dark"/"muted" (or "system" in dark appearance) uses
+    boardDark. A missing variant falls back to board, then to the
+    other variant, so a single board keeps working under every
+    theme. At least one of board/boardLight/boardDark is required
+    and every supplied variant must be a valid board. Note the
+    widget limitation under "system" above: inside a widget the
+    appearance cannot be read, so at widget refresh the dark
+    variant is chosen; the light variant appears in in-app
+    preview, or everywhere under theme:"light".
   - icon-grid: {type:"icon-grid", launchers:[...], columns?}
   - text-grid: {type:"text-grid", launchers:[...], columns?}
   - text: {type:"text", text:"...", url?}
@@ -52,9 +64,20 @@ Two boards side by side: direction:"horizontal" with two board slots.
 Grid only, text only, and board plus icon grid are the same mechanism
 with different slot lists.
 
+Example: one full board that follows the appearance, with a
+separate light and dark drawing:
+
+```json
+{"version":1,"theme":"system","slots":[
+  {"type":"board",
+   "boardLight":{"schema":2,"demo":true,"orientation":"portrait","objects":[]},
+   "boardDark":{"schema":2,"demo":true,"orientation":"portrait","objects":[]}}]}
+```
+
 ## Legacy form
 
-- board: Board JSON (schema 1 or 2, static rendering in v1)
+- board: Board JSON (schema 1 or 2, static rendering in v1).
+  boardLight/boardDark variants work here too, as in slots.
 - boardUrl: optional HTTPS link for the board
 - mode: optional, "grid" (default, board plus icon launchers) or
   "board" (full portrait Board JSON, text-only launchers, muted theme).
