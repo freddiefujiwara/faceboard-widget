@@ -41,13 +41,72 @@ function validBoard(board) {
   }
   return true;
 }
+// The screen is a list of slots. Each slot is one component:
+//   {type:"board", board:<Board JSON>, url?, weight?}
+//   {type:"icon-grid", launchers:[...], columns?, weight?}
+//   {type:"text-grid", launchers:[...], columns?, weight?}
+//   {type:"text", text:"...", url?, weight?}
+// Slots stack vertically by default, or horizontally with
+// direction:"horizontal". weight shares the main axis (default 1).
+// theme is "system" (default) or "muted" (dark, low stimulation).
+// Legacy feeds (board + launchers, optional mode:"grid"|"board") are
+// mapped to slots; the mode is explicit, never inferred from content.
+function feedMode(feed) { return feed.mode || "grid"; }
+function feedColumns(feed) { return feed.columns || 4; }
+function feedTheme(feed) { return feed.theme || (feedMode(feed) === "board" ? "muted" : "system"); }
+function feedDirection(feed) { return feed.direction || "vertical"; }
+function feedSlots(feed) {
+  if (feed.slots) return feed.slots;
+  const board={type:"board",board:feed.board,url:feed.boardUrl,weight:430};
+  const grid={type:feedMode(feed) === "board" ? "text-grid" : "icon-grid",
+    launchers:feed.launchers,columns:feedColumns(feed),weight:770};
+  return [board,grid];
+}
+function validLauncher(l,iconRequired) {
+  return !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
+    (iconRequired ? httpsUrl(l.icon) : (l.icon === undefined || httpsUrl(l.icon))) &&
+    validTarget(l.type, l.url);
+}
+function validLaunchers(list,iconRequired) {
+  return Array.isArray(list) && list.length >= 1 && list.length <= 64 &&
+    list.every(l => validLauncher(l,iconRequired));
+}
+function validColumns(columns) {
+  return columns === undefined || (Number.isInteger(columns) && columns >= 1 && columns <= 8);
+}
+function validSlot(slot) {
+  if (!slot || (slot.weight !== undefined &&
+      !(typeof slot.weight === "number" && Number.isFinite(slot.weight) && slot.weight > 0 && slot.weight <= 10000)) ||
+      (slot.url !== undefined && !httpsUrl(slot.url,true))) return false;
+  switch (slot.type) {
+    case "board": return validBoard(slot.board);
+    case "icon-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,true);
+    case "text-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,false);
+    case "text": return typeof slot.text === "string" && slot.text.length <= 200;
+    default: return false;
+  }
+}
 function validFeed(feed) {
-  return !!feed && feed.version === 1 && validBoard(feed.board) &&
+  if (!feed || feed.version !== 1 ||
+      ![undefined,"system","muted"].includes(feed.theme) ||
+      ![undefined,"vertical","horizontal"].includes(feed.direction) ||
+      (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true))) return false;
+  if (feed.slots !== undefined) {
+    return Array.isArray(feed.slots) && feed.slots.length >= 1 && feed.slots.length <= 8 &&
+      feed.slots.every(validSlot);
+  }
+  return validBoard(feed.board) &&
+    [undefined,"grid","board"].includes(feed.mode) && validColumns(feed.columns) &&
     (feed.boardUrl === undefined || httpsUrl(feed.boardUrl,true)) &&
-    (feed.widgetUrl === undefined || httpsUrl(feed.widgetUrl,true)) &&
-    Array.isArray(feed.launchers) && feed.launchers.length === 16 &&
-    feed.launchers.every(l => !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
-      httpsUrl(l.icon) && validTarget(l.type, l.url));
+    validLaunchers(feed.launchers,feedMode(feed) !== "board");
+}
+function feedWebTargets(feed) {
+  const targets=[];
+  for (const slot of feedSlots(feed)) {
+    if (slot.url) targets.push(slot.url);
+    if (slot.launchers) for (const l of slot.launchers) if (l.type === "web") targets.push(l.url);
+  }
+  return targets;
 }
 function boardSize(board) {
   return board.orientation === "portrait" ? { width:675,height:1200 } : { width:1200,height:675 };
@@ -56,21 +115,21 @@ function fitBoard(board, width, height) {
   const size=boardSize(board), scale=Math.min(width/size.width,height/size.height);
   return new Size(size.width*scale,size.height*scale);
 }
-function drawBoard(board) {
-  const size=boardSize(board), ctx=new DrawContext();
-  ctx.size=new Size(size.width,size.height);
+function drawBoard(board,region,extras) {
+  const size=board.canvas ? {width:board.canvas.w,height:board.canvas.h} : boardSize(board), view=region || {x:0,y:0,w:size.width,h:size.height}, ctx=new DrawContext();
+  ctx.size=new Size(view.w,view.h);
   ctx.opaque=false;
   ctx.respectScreenScale=false;
   for (const o of board.objects) {
-    const color=new Color(o.color || "#214267");
-    const rect=()=>new Rect(o.x,o.y,o.w,o.h);
+    const color=new Color(o.color || "#214267",o.alpha === undefined ? 1 : o.alpha);
+    const rect=()=>new Rect(o.x-view.x,o.y-view.y,o.w,o.h);
     ctx.setFillColor(color);
     switch (o.type) {
       case "rect": ctx.fillRect(rect()); break;
       case "ellipse": ctx.fillEllipse(rect()); break;
       case "polygon": {
         const path=new Path();
-        path.addLines(o.points.map(p=>new Point(o.x+p[0]*o.w,o.y+p[1]*o.h)));
+        path.addLines(o.points.map(p=>new Point(o.x-view.x+p[0]*o.w,o.y-view.y+p[1]*o.h)));
         path.closeSubpath();
         ctx.addPath(path);
         ctx.fillPath();
@@ -78,14 +137,14 @@ function drawBoard(board) {
       }
       case "line": {
         const path=new Path();
-        path.addLines([new Point(o.x,o.y),new Point(o.x+o.w,o.y+o.h)]);
+        path.addLines([new Point(o.x-view.x,o.y-view.y),new Point(o.x-view.x+o.w,o.y-view.y+o.h)]);
         ctx.addPath(path);
         ctx.setStrokeColor(color); ctx.setLineWidth(2); ctx.strokePath(); break;
       }
       case "text":
         ctx.setTextColor(color);
         ctx.setFont(Font.systemFont(o.h));
-        ctx.drawTextInRect(o.text || "",new Rect(o.x,o.y,o.w,Math.max(o.h,size.height-o.y)));
+        ctx.drawTextInRect(o.text || "",new Rect(o.x-view.x,o.y-view.y,o.w,Math.max(o.h,size.height-o.y)));
         break;
       case "image": {
         try {
@@ -96,6 +155,9 @@ function drawBoard(board) {
       }
     }
   }
+  for (const extra of extras || []) {
+    ctx.drawImageInRect(extra.image,new Rect(extra.x-view.x,extra.y-view.y,extra.w,extra.h));
+  }
   return ctx.getImage();
 }
 function layoutFor(family, screenWidth) {
@@ -103,11 +165,12 @@ function layoutFor(family, screenWidth) {
   // Scale the larger layout down on smaller screens, retaining four columns.
   if (family === "extraLargePortrait") {
     const width=Math.min(360,Math.max(180,screenWidth-80)), scale=width/360;
-    return {width,boardHeight:210*scale,cellHeight:Math.round(88*scale),iconSize:Math.round(52*scale),font:Math.round(12*scale),gap:6,boardGap:12,padding:6};
+    return {width,height:600*scale,portrait:true,canvas:{w:675,h:1200}};
   }
   // Keep the compact widget layout unchanged.
   const width=Math.min(344,Math.max(180,screenWidth-96));
-  if (family === "large" || family === "extraLarge") return {width,boardHeight:113,cellHeight:43,iconSize:25,font:9,gap:4,boardGap:4,padding:10};
+  if (family === "large") return {width,height:344,canvas:{w:1000,h:1000}};
+  if (family === "extraLarge") return {width,height:344,canvas:{w:1200,h:675}};
   return null;
 }
 function cachePath(fm) { return fm.joinPath(fm.cacheDirectory(),CACHE); }
@@ -167,27 +230,94 @@ function tapUrl(launcher) {
   if (/^(?:app-)?prefs:root$/i.test(launcher.url)) return "App-prefs:";
   return launcher.url;
 }
-// Only the widget chrome follows the system. Board JSON is drawn as supplied.
-function iconBackground(image,width,height) {
-  // Compose the icon onto a transparent canvas with the icon row's aspect
-  // ratio, centered at the usual icon size. Used as the row's
-  // backgroundImage so no WidgetImage sits in the tap path: on extra-large
-  // portrait an image element absorbed center taps and they fell through to
-  // the whole-widget URL, while the label (WidgetText) worked.
-  const scale=3,ctx=new DrawContext();
-  ctx.size=new Size(width*scale,height*scale);
-  ctx.opaque=false;
-  ctx.respectScreenScale=false;
-  ctx.drawImageInRect(image,new Rect((width-height)/2*scale,0,height*scale,height*scale));
-  return ctx.getImage();
+// Palettes: "muted" is dark and low-stimulation (supplied boards are
+// dimmed and their text softened); "system" is the dark chrome palette.
+const PALETTES={
+  muted:{bg:"#121A20",fg:"#A8BCC6",separator:"#24313A",dim:true},
+  system:{bg:"#172833",fg:"#D6E5EC",separator:"#354953",dim:false},
+};
+function textUnits(text) {
+  let units=0;
+  for (const ch of text) units+=ch.codePointAt(0)>0x2e7f ? 1 : 0.55;
+  return units;
 }
-function themeColor(light,dark) {
-  return Color.dynamic(new Color(light),new Color(dark));
+function centeredText(id,text,region,maxFont,color) {
+  const font=Math.min(maxFont,(region.w-20)/textUnits(text),region.h*0.8);
+  const textW=textUnits(text)*font;
+  return {id,type:"text",text,x:region.x+(region.w-textW)/2,
+    y:region.y+(region.h-font)/2,w:textW+4,h:font,color};
+}
+// Compose all slots into one canvas Board JSON sized for the widget.
+// Rendering slices the canvas per tap target (each board/text slot and
+// each grid cell), because a single image has a single tap target;
+// each slice becomes a stack background image with its own link, so
+// cell margins keep working and no image element sits in the tap path.
+// icons aligns with icon-grid launchers flattened in slot order.
+function composeSlots(feed,layout,icons) {
+  const palette=PALETTES[feedTheme(feed)];
+  const canvas=layout.canvas, horizontal=feedDirection(feed) === "horizontal";
+  const slots=feedSlots(feed);
+  const totalWeight=slots.reduce((sum,slot)=>sum+(slot.weight || 1),0);
+  const objects=[{id:"background",type:"rect",x:0,y:0,w:canvas.w,h:canvas.h,color:palette.bg}];
+  const extras=[], regions=[];
+  let offset=0, iconIndex=0;
+  slots.forEach((slot,slotIndex)=>{
+    const share=(slot.weight || 1)/totalWeight;
+    const region=horizontal
+      ? {x:offset,y:0,w:canvas.w*share,h:canvas.h}
+      : {x:0,y:offset,w:canvas.w,h:canvas.h*share};
+    offset+=horizontal ? region.w : region.h;
+    regions.push({slot,...region});
+    const prefix="slot"+slotIndex+"-";
+    if (slot.type === "board") {
+      const size=boardSize(slot.board);
+      const scale=Math.min(region.w/size.width,region.h/size.height);
+      const ox=region.x+(region.w-size.width*scale)/2;
+      const oy=region.y+(region.h-size.height*scale)/2;
+      for (const o of slot.board.objects) {
+        const copy={...o,id:prefix+o.id,x:ox+o.x*scale,y:oy+o.y*scale,w:o.w*scale,h:o.h*scale};
+        if (palette.dim && o.type === "rect" && o.w>=size.width*0.9 && o.h>=size.height*0.9) copy.color=palette.bg;
+        if (palette.dim && o.type === "text") copy.color=palette.fg;
+        objects.push(copy);
+      }
+      if (palette.dim) objects.push({id:prefix+"dim",type:"rect",...region,color:"#0D1419",alpha:0.28});
+    } else if (slot.type === "text") {
+      objects.push(centeredText(prefix+"text",slot.text,region,40,palette.fg));
+    } else {
+      const cols=slot.columns || 4, rows=Math.ceil(slot.launchers.length/cols);
+      const cellW=region.w/cols, rowH=region.h/rows;
+      for (let i=1;i<cols;i++) objects.push({id:prefix+"vsep"+i,type:"rect",x:region.x+i*cellW-1,y:region.y,w:2,h:region.h,color:palette.separator});
+      for (let i=1;i<rows;i++) objects.push({id:prefix+"hsep"+i,type:"rect",x:region.x,y:region.y+i*rowH-1,w:region.w,h:2,color:palette.separator});
+      slot.launchers.forEach((l,index)=>{
+        const col=index%cols,row=Math.floor(index/cols);
+        const cell={x:region.x+col*cellW,y:region.y+row*rowH,w:cellW,h:rowH};
+        if (slot.type === "text-grid") {
+          objects.push(centeredText(prefix+"launcher"+index,l.name,cell,34,palette.fg));
+        } else {
+          const iconSize=Math.min(cellW,cell.h)*0.55;
+          const image=icons[iconIndex++];
+          if (image) {
+            extras.push({image,x:cell.x+(cellW-iconSize)/2,y:cell.y+cell.h*0.12,w:iconSize,h:iconSize});
+          } else {
+            objects.push(centeredText(prefix+"fallback"+index,"●",
+              {x:cell.x,y:cell.y,w:cellW,h:cell.h*0.7},iconSize,palette.fg));
+          }
+          objects.push(centeredText(prefix+"launcher"+index,l.name,
+            {x:cell.x,y:cell.y+cell.h*0.68,w:cellW,h:cell.h*0.3},24,palette.fg));
+        }
+      });
+    }
+  });
+  const board={schema:2,demo:true,
+    orientation:canvas.h>=canvas.w ? "portrait" : "landscape",objects};
+  // drawBoard derives size from orientation; carry the real canvas size.
+  board.canvas=canvas;
+  return {board,regions,extras,palette};
 }
 function makeWidget() {
   const w=new ListWidget();
-  w.backgroundColor=themeColor("#E4EBEF","#172833");
-  w.setPadding(10,10,10,10);
+  w.backgroundColor=new Color(PALETTES.system.bg);
+  w.setPadding(0,0,0,0);
   w.spacing=0;
   w.refreshAfterDate=new Date(Date.now()+15*60*1000);
   return w;
@@ -196,66 +326,58 @@ function notice(message) {
   const w=makeWidget();
   w.url=SETUP_URL;
   w.addSpacer();
-  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=themeColor("#314D60","#D6E5EC"); text.centerAlignText();
+  const text=w.addText(message); text.font=Font.mediumSystemFont(14); text.textColor=new Color(PALETTES.system.fg); text.centerAlignText();
   w.addSpacer();
   return w;
 }
 async function buildWidget(feed,layout) {
   if(!layout) return notice("大きいウィジェットを選択してください");
+  const slots=feedSlots(feed);
+  const iconUrls=[];
+  for (const slot of slots) if (slot.type === "icon-grid") {
+    for (const l of slot.launchers) iconUrls.push(l.icon);
+  }
+  const icons=await Promise.all(iconUrls.map(loadIcon));
+  const {board,regions,extras,palette}=composeSlots(feed,layout,icons);
   const w=makeWidget();
+  w.backgroundColor=new Color(palette.bg);
   // Whole-widget tap target comes from the feed; unset means no target.
   if(feed.widgetUrl) w.url=feed.widgetUrl;
-  w.setPadding(layout.padding,layout.padding,layout.padding,layout.padding);
-  const top=w.addImage(drawBoard(feed.board));
-  top.imageSize=fitBoard(feed.board,layout.width,layout.boardHeight);
-  top.centerAlignImage();
-  if(feed.boardUrl) top.url=webTap(feed.boardUrl);
-  w.addSpacer(layout.boardGap);
-  const icons=await Promise.all(feed.launchers.map(l=>loadIcon(l.icon)));
-  // Cover the whole grid rectangle with cells: absorb the inter-cell and
-  // inter-row gaps into the cells and paint each cell with the widget
-  // background color. Transparent stacks and spacers are not reliable tap
-  // targets, so taps on cell margins fell through to the widget URL.
-  const cellWidth=layout.width/4;
-  const contentHeight=layout.iconSize+4+layout.font+4;
-  const topPad=Math.max(0,(layout.cellHeight-contentHeight)/2);
-  for(let row=0;row<4;row++){
-    const rowGap=row<3?layout.gap:0;
-    const r=w.addStack();r.layoutHorizontally();r.centerAlignContent();r.spacing=0;
-    for(let col=0;col<4;col++){
-      const idx=row*4+col,l=feed.launchers[idx];
-      const cell=r.addStack();cell.layoutVertically();cell.centerAlignContent();cell.size=new Size(cellWidth,layout.cellHeight+rowGap);
-      const target=tapUrl(l);
-      cell.url=target;cell.spacing=0;
-      cell.backgroundColor=themeColor("#E4EBEF","#172833");
-      cell.addSpacer(topPad);
-      const iconRow=cell.addStack();
-      iconRow.url=target;
-      iconRow.backgroundColor=themeColor("#E4EBEF","#172833");
-      iconRow.layoutHorizontally();iconRow.centerAlignContent();iconRow.spacing=0;
-      iconRow.size=new Size(cellWidth,layout.iconSize);
-      if(icons[idx]){
-        // Background image, not a WidgetImage element: the image element
-        // absorbed taps at the icon center even without a url of its own.
-        iconRow.backgroundImage=iconBackground(icons[idx],cellWidth,layout.iconSize);
-        iconRow.addSpacer();
-      }else{
-        iconRow.addSpacer();
-        const fallback=iconRow.addText("●");fallback.url=target;fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
-        iconRow.addSpacer();
+  const scale=Math.min(layout.width/layout.canvas.w,layout.height/layout.canvas.h);
+  const wrapper=w.addStack();wrapper.layoutHorizontally();wrapper.spacing=0;
+  wrapper.addSpacer();
+  const outer=wrapper.addStack();outer.spacing=0;
+  if (feedDirection(feed) === "horizontal") outer.layoutHorizontally(); else outer.layoutVertically();
+  for (const region of regions) {
+    const slot=region.slot;
+    const slotStack=outer.addStack();slotStack.layoutVertically();slotStack.spacing=0;
+    slotStack.size=new Size(region.w*scale,region.h*scale);
+    slotStack.backgroundColor=new Color(palette.bg);
+    if (slot.type === "board" || slot.type === "text") {
+      if (slot.url) slotStack.url=webTap(slot.url);
+      slotStack.backgroundImage=drawBoard(board,region,extras);
+      slotStack.addSpacer();
+    } else {
+      const cols=slot.columns || 4, rows=Math.ceil(slot.launchers.length/cols);
+      const cellW=region.w/cols, rowH=region.h/rows;
+      for (let row=0;row<rows;row++) {
+        const r=slotStack.addStack();r.layoutHorizontally();r.spacing=0;
+        for (let col=0;col<cols;col++) {
+          const idx=row*cols+col;
+          const cell=r.addStack();cell.layoutVertically();cell.spacing=0;
+          cell.size=new Size(cellW*scale,rowH*scale);
+          cell.backgroundColor=new Color(palette.bg);
+          if (idx < slot.launchers.length) {
+            cell.url=tapUrl(slot.launchers[idx]);
+            cell.backgroundImage=drawBoard(board,
+              {x:region.x+col*cellW,y:region.y+row*rowH,w:cellW,h:rowH},extras);
+          }
+          cell.addSpacer();
+        }
       }
-      cell.addSpacer(4);
-      const labelRow=cell.addStack();
-      labelRow.url=target;
-      labelRow.backgroundColor=themeColor("#E4EBEF","#172833");
-      labelRow.layoutHorizontally();labelRow.centerAlignContent();labelRow.spacing=0;
-      labelRow.size=new Size(cellWidth,layout.font+4);
-      labelRow.addSpacer();
-      const label=labelRow.addText(l.name);label.url=target;label.font=Font.systemFont(layout.font);label.textColor=themeColor("#314D60","#D6E5EC");label.lineLimit=1;label.minimumScaleFactor=0.6;label.centerAlignText();
-      labelRow.addSpacer();
-      cell.addSpacer(layout.cellHeight-contentHeight-topPad+rowGap);
     }
   }
+  wrapper.addSpacer();
   return w;
 }
 async function main() {
@@ -263,7 +385,7 @@ async function main() {
     const url=args.queryParameters.web;
     // Open only a known web target from the last displayed feed.
     const cached=readCache();
-    if(httpsUrl(url,true)&&cached&&(cached.boardUrl===url||cached.launchers.some(l=>l.type==="web"&&l.url===url))) Safari.open(url);
+    if(httpsUrl(url,true)&&cached&&feedWebTargets(cached).includes(url)) Safari.open(url);
     Script.complete();return;
   }
   const url=readFeedUrl();
@@ -281,4 +403,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,themeColor,iconBackground,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedMode,feedColumns,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,composeSlots,buildWidget,main};
