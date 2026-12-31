@@ -10,9 +10,13 @@ const base=(type,more={})=>({id:"extra",type,x:10,y:10,w:60,h:20,...more});
 const board=(o,other={})=>({schema:2,demo:true,objects:[o],...other});
 test("three launcher types, URL security and magic-link fragments",()=>{
   assert.equal(W.validFeed(feed),true);
-  for(const v of [null,{}, {...feed,version:2},{...feed,board:null},{...feed,boardUrl:"http://x"},{...feed,launchers:null},{...feed,launchers:[]},{...feed,launchers:Array(16).fill(null)}])assert.equal(W.validFeed(v),false);
+  for(const v of [null,{}, {...feed,version:2},{...feed,slots:null},{...feed,slots:[]},
+    // Legacy top-level form is rejected, with or without slots.
+    {version:1,board:feed.slots[0].board,launchers:feed.slots[1].launchers},
+    {...feed,board:feed.slots[0].board},{...feed,boardUrl:"https://example.com/board"},
+    {...feed,launchers:feed.slots[1].launchers},{...feed,mode:"grid"},{...feed,columns:4}])assert.equal(W.validFeed(v),false);
   for(const l of [{name:""},{name:42},{name:"x".repeat(41)},{icon:"http://x"},{type:"bogus"},{url:"javascript://x"}]){
-    const f=clone();Object.assign(f.launchers[0],l);assert.equal(W.validFeed(f),false);
+    const f=clone();Object.assign(f.slots[1].launchers[0],l);assert.equal(W.validFeed(f),false);
   }
   for(const u of [null,"http://example.com","https://","https://a/b c","https://a\\b","https://u:p@a","https://a/#magic"])assert.equal(W.httpsUrl(u),false);
   assert.ok(W.httpsUrl("https://[::1]:443/a?x=y"));
@@ -42,34 +46,31 @@ test("board validation rejects malformed content and supports static shapes",()=
   mocks();assert.equal(W.drawBoard(board(base("text"))).ops[0][1],"");
   assert.equal(W.validBoard(board(base("image",{src:"data:image/png;base64,aA=="}))),true);
   assert.equal(W.validBoard(board(base("polygon",{points:[[0,0],[0,1],[1,1]]}))),true);
-  const f=clone();delete f.boardUrl;assert.equal(W.validFeed(f),true);
-  const noIcon=clone();delete noIcon.launchers[0].icon;assert.equal(W.validFeed(noIcon),true);
-  assert.equal(W.feedMode(feed),"board");assert.equal(W.feedColumns(feed),4);
-  const grid=clone();grid.mode="grid";assert.equal(W.validFeed(grid),false);
-  grid.launchers.forEach(l=>l.icon="https://example.com/i.png");assert.equal(W.validFeed(grid),true);
-  const legacy=clone();delete legacy.mode;legacy.launchers.forEach(l=>l.icon="https://example.com/i.png");
-  assert.equal(W.feedMode(legacy),"grid");assert.equal(W.validFeed(legacy),true);
-  for(const m of ["bogus",42]){const f=clone();f.mode=m;assert.equal(W.validFeed(f),false);}
-  for(const c of [0,9,2.5,"4"]){const f=clone();f.columns=c;assert.equal(W.validFeed(f),false);}
-  const few=clone();few.launchers=few.launchers.slice(0,5);few.columns=2;assert.equal(W.validFeed(few),true);
-  const many=clone();many.launchers=Array(65).fill(many.launchers[0]);assert.equal(W.validFeed(many),false);
+  const f=clone();delete f.slots[0].url;assert.equal(W.validFeed(f),true);
+  const noIcon=clone();delete noIcon.slots[1].launchers[0].icon;assert.equal(W.validFeed(noIcon),true);
+  assert.equal(W.feedTheme(feed),"muted");
+  const grid=clone();grid.slots[1].type="icon-grid";assert.equal(W.validFeed(grid),false);
+  grid.slots[1].launchers.forEach(l=>l.icon="https://example.com/i.png");assert.equal(W.validFeed(grid),true);
+  for(const c of [0,9,2.5,"4"]){const f=clone();f.slots[1].columns=c;assert.equal(W.validFeed(f),false);}
+  const few=clone();few.slots[1].launchers=few.slots[1].launchers.slice(0,5);few.slots[1].columns=2;assert.equal(W.validFeed(few),true);
+  const many=clone();many.slots[1].launchers=Array(65).fill(many.slots[1].launchers[0]);assert.equal(W.validFeed(many),false);
   const slotFeed={version:1,theme:"muted",slots:[
-    {type:"board",board:feed.board,url:"https://example.com/board",weight:430},
-    {type:"text-grid",launchers:feed.launchers,columns:4,weight:770}]};
+    {type:"board",board:feed.slots[0].board,url:"https://example.com/board",weight:430},
+    {type:"text-grid",launchers:feed.slots[1].launchers,columns:4,weight:770}]};
   assert.equal(W.validFeed(slotFeed),true);
   assert.equal(W.feedSlots(slotFeed),slotFeed.slots);
   assert.equal(W.feedTheme(slotFeed),"muted");assert.equal(W.feedDirection(slotFeed),"vertical");
-  assert.deepEqual(W.feedWebTargets(slotFeed).slice(0,2),["https://example.com/board",feed.launchers[0].url]);
+  assert.deepEqual(W.feedWebTargets(slotFeed).slice(0,2),["https://example.com/board",feed.slots[1].launchers[0].url]);
   for(const bad of [{slots:[]},{slots:Array(9).fill({type:"text",text:"x"})},{slots:[null]},
     {slots:[{type:"bogus"}]},{slots:[{type:"text",text:42}]},{slots:[{type:"text",text:"x".repeat(201)}]},
-    {slots:[{type:"board",board:null}]},{slots:[{type:"icon-grid",launchers:feed.launchers}]},{slots:[{type:"icon-grid",launchers:feed.launchers,columns:0}]},
-    {slots:[{type:"text-grid",launchers:[],columns:4}]},{slots:[{type:"text-grid",launchers:feed.launchers,columns:9}]},
+    {slots:[{type:"board",board:null}]},{slots:[{type:"icon-grid",launchers:feed.slots[1].launchers}]},{slots:[{type:"icon-grid",launchers:feed.slots[1].launchers,columns:0}]},
+    {slots:[{type:"text-grid",launchers:[],columns:4}]},{slots:[{type:"text-grid",launchers:feed.slots[1].launchers,columns:9}]},
     {slots:[{type:"text",text:"x",weight:0}]},{slots:[{type:"text",text:"x",weight:"1"}]},
     {slots:[{type:"text",text:"x",url:"http://x"}]},{theme:"bogus",slots:slotFeed.slots},
     {direction:"diagonal",slots:slotFeed.slots},{widgetUrl:"http://x",slots:slotFeed.slots}]){
     assert.equal(W.validFeed({version:1,...bad}),false);
   }
-  const badIcon=clone();badIcon.launchers[0].icon="http://x";assert.equal(W.validFeed(badIcon),false);
+  const badIcon=clone();badIcon.slots[1].launchers[0].icon="http://x";assert.equal(W.validFeed(badIcon),false);
   const g=clone();delete g.widgetUrl;assert.equal(W.validFeed(g),true);
   const h=clone();h.widgetUrl="http://x";assert.equal(W.validFeed(h),false);
 });
@@ -117,16 +118,16 @@ function mocks(){
 }
 test("real Board JSON sample renders plus all static shapes at scale",()=>{
   mocks();
-  const art=W.drawBoard(feed.board);
+  const art=W.drawBoard(feed.slots[0].board);
   assert.equal(art.size.width,1200);
-  assert.equal(art.ops.length,feed.board.objects.length);
+  assert.equal(art.ops.length,feed.slots[0].board.objects.length);
   assert.ok(art.ops.some(x=>x[0]==="polygon"));
   const b=board(base("rect"),{orientation:"portrait"});
   b.objects.push(base("line",{id:"line",w:0,h:20}),base("text",{id:"text"}),base("image",{id:"image",src:"data:image/png;base64,aA=="}));
   assert.deepEqual(W.drawBoard(b).ops.map(x=>x[0]),["rect","line","text","image"]);
   assert.equal(W.fitBoard(b,200,200).height,200);
   globalThis.Image.fromData=()=>{throw Error("bad image")};assert.deepEqual(W.drawBoard(b).ops.map(x=>x[0]),["rect","line","text"]);
-  assert.equal(W.fitBoard(feed.board,200,200).width,200);
+  assert.equal(W.fitBoard(feed.slots[0].board,200,200).width,200);
   assert.equal(W.layoutFor("medium",440),null);
   assert.equal(W.layoutFor("extraLargePortrait",1000).width,360);
   assert.equal(W.layoutFor("large",100).width,180);
@@ -169,13 +170,13 @@ test("entry point constructs portrait Board JSON slices with each tap target; no
   const outer=widget.children[0].children[1];
   assert.equal(outer.axis,"v");assert.equal(outer.children.length,2);
   const top=outer.children[0];
-  assert.equal(top.url,W.webTap(feed.boardUrl));
+  assert.equal(top.url,W.webTap(feed.slots[0].url));
   assert.equal(top.size.width,337.5);assert.equal(top.size.height,215);
   assert.equal(top.backgroundImage.size.width,675);assert.equal(top.backgroundImage.size.height,430);
   assert.equal(top.backgroundColor.hex,"#121A20");
   const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
   assert.equal(cells.length,16);
-  assert.deepEqual(cells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.deepEqual(cells.map(x=>x.url),feed.slots[1].launchers.map(W.tapUrl));
   for(const [index,cell] of cells.entries()){
     assert.equal(cell.size.width,84.375);assert.ok(Math.abs(cell.size.height-96.25)<0.001);
     assert.equal(cell.backgroundColor.hex,"#121A20");
@@ -184,7 +185,7 @@ test("entry point constructs portrait Board JSON slices with each tap target; no
     assert.equal(cell.backgroundImage.size.width,168.75);
     assert.ok(Math.abs(cell.backgroundImage.size.height-192.5)<0.001);
     const texts=cell.backgroundImage.ops.filter(x=>x[0]==="text").map(x=>x[1]);
-    assert.ok(texts.includes(feed.launchers[index].name));
+    assert.ok(texts.includes(feed.slots[1].launchers[index].name));
   }
   const total=top.size.height+4*cells[0].size.height;
   assert.ok(total>=590&&total<=610);
@@ -196,29 +197,29 @@ test("entry point constructs portrait Board JSON slices with each tap target; no
 });
 test("composeSlots builds portrait canvas, text-only launchers, dimmed board",()=>{
   mocks();
-  const f=clone();f.launchers[0].name="カメラ設定画面";
+  const f=clone();f.slots[1].launchers[0].name="カメラ設定画面";
   const layout=W.layoutFor("extraLargePortrait",440);
   const {board,regions,palette}=W.composeSlots(f,layout,[]);
   assert.equal(board.orientation,"portrait");
   assert.equal(W.drawBoard(board).size.width,675);assert.equal(W.drawBoard(board).size.height,1200);
   assert.equal(regions.length,2);assert.equal(regions[0].h,430);assert.equal(regions[1].y,430);
   const names=board.objects.filter(o=>o.id.includes("launcher"));
-  assert.deepEqual(names.map(o=>o.text),f.launchers.map(l=>l.name));
+  assert.deepEqual(names.map(o=>o.text),f.slots[1].launchers.map(l=>l.name));
   assert.ok(names.every(o=>o.type==="text"&&o.color==="#A8BCC6"));
   assert.ok(names[0].h<34);
   assert.equal(board.objects[0].color,"#121A20");assert.equal(palette.dim,true);
   assert.ok(board.objects.some(o=>o.id.endsWith("dim")&&o.alpha===0.28));
   const slice=W.drawBoard(board,{x:0,y:430,w:168.75,h:192.5});
   assert.equal(slice.size.width,168.75);assert.equal(slice.size.height,192.5);
-  const portraitFeed=clone();portraitFeed.board={schema:2,demo:true,orientation:"portrait",objects:[{id:"b",type:"rect",x:0,y:0,w:675,h:1200,color:"#334455"}]};
+  const portraitFeed=clone();portraitFeed.slots[0].board={schema:2,demo:true,orientation:"portrait",objects:[{id:"b",type:"rect",x:0,y:0,w:675,h:1200,color:"#334455"}]};
   assert.equal(W.composeSlots(portraitFeed,layout,[]).board.objects[1].h,430);
 });
 test("slot patterns: two boards, horizontal, grid only, text only",async()=>{
   mocks();
   const layout=W.layoutFor("extraLargePortrait",440);
   const twoBoards={version:1,slots:[
-    {type:"board",board:feed.board,weight:1},
-    {type:"board",board:feed.board,url:"https://example.com/two",weight:2}]};
+    {type:"board",board:feed.slots[0].board,weight:1},
+    {type:"board",board:feed.slots[0].board,url:"https://example.com/two",weight:2}]};
   const w=await W.buildWidget(twoBoards,layout);
   const outer=w.children[0].children[1];
   assert.equal(outer.children.length,2);
@@ -227,45 +228,45 @@ test("slot patterns: two boards, horizontal, grid only, text only",async()=>{
   assert.equal(outer.children[1].url,W.webTap("https://example.com/two"));
   const horizontal={version:1,direction:"horizontal",slots:[
     {type:"text",text:"左",weight:1},
-    {type:"text-grid",launchers:feed.launchers.slice(0,4),columns:2,weight:1}]};
+    {type:"text-grid",launchers:feed.slots[1].launchers.slice(0,4),columns:2,weight:1}]};
   const hw=await W.buildWidget(horizontal,W.layoutFor("extraLarge",440));
   const houter=hw.children[0].children[1];
   assert.equal(houter.axis,"h");assert.equal(houter.children.length,2);
   assert.ok(houter.children[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="左"));
-  const gridOnly={version:1,slots:[{type:"icon-grid",launchers:feed.launchers.map(l=>({...l,icon:"https://example.com/i.png"}))}]};
+  const gridOnly={version:1,slots:[{type:"icon-grid",launchers:feed.slots[1].launchers.map(l=>({...l,icon:"https://example.com/i.png"}))}]};
   const gw=await W.buildWidget(gridOnly,layout);
   const gcells=gw.children[0].children[1].children[0].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
-  assert.deepEqual(gcells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.deepEqual(gcells.map(x=>x.url),feed.slots[1].launchers.map(W.tapUrl));
   assert.ok(gcells[0].backgroundImage.ops.some(x=>x[0]==="image"));
   const textOnly={version:1,theme:"muted",slots:[{type:"text",text:"おやすみなさい"}]};
   const tw=await W.buildWidget(textOnly,layout);
   assert.equal(tw.backgroundColor.hex,"#121A20");
   assert.ok(tw.children[0].children[1].children[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="おやすみなさい"));
 });
-test("grid mode keeps Board JSON plus icon launchers, any count and columns",async()=>{
+test("board plus icon-grid keeps Board JSON plus icon launchers, any count and columns",async()=>{
   mocks();
-  const f=clone();f.mode="grid";
-  f.launchers.forEach(l=>l.icon="https://example.com/i.png");
+  const f=clone();f.theme="system";f.slots[1].type="icon-grid";
+  f.slots[1].launchers.forEach(l=>l.icon="https://example.com/i.png");
   const layout=W.layoutFor("extraLargePortrait",440);
   const w=await W.buildWidget(f,layout);
   assert.equal(w.backgroundColor.light.hex,"#FFFFFF");
   assert.equal(w.backgroundColor.dark.hex,"#172833");
   const outer=w.children[0].children[1];
-  assert.equal(outer.children[0].url,W.webTap(feed.boardUrl));
+  assert.equal(outer.children[0].url,W.webTap(feed.slots[0].url));
   const cells=outer.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
-  assert.deepEqual(cells.map(x=>x.url),f.launchers.map(W.tapUrl));
+  assert.deepEqual(cells.map(x=>x.url),f.slots[1].launchers.map(W.tapUrl));
   for(const [index,cell] of cells.entries()){
     assert.equal(cell.size.width,84.375);
     assert.ok(Math.abs(cell.size.height-96.25)<0.001);
     assert.ok(cell.children.every(c=>!("image" in c)));
     assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="image"));
-    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===f.launchers[index].name));
+    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===f.slots[1].launchers[index].name));
   }
   // Generic count/columns with an incomplete last row and missing icons.
   mocks();iconFail=true;
-  const few=clone();few.mode="grid";few.columns=2;few.launchers=few.launchers.slice(0,5);
-  few.launchers.forEach(l=>l.icon="https://example.com/i.png");
-  delete few.boardUrl;
+  const few=clone();few.theme="system";few.slots[1].type="icon-grid";few.slots[1].columns=2;few.slots[1].launchers=few.slots[1].launchers.slice(0,5);
+  few.slots[1].launchers.forEach(l=>l.icon="https://example.com/i.png");
+  delete few.slots[0].url;
   const gw=await W.buildWidget(few,W.layoutFor("large",440));
   const gouter=gw.children[0].children[1];
   assert.equal(gouter.children[0].url,undefined);
@@ -273,28 +274,28 @@ test("grid mode keeps Board JSON plus icon launchers, any count and columns",asy
   assert.equal(gcells.length,6);
   assert.equal(gcells[5].url,undefined);
   assert.ok(gcells[0].backgroundImage.ops.some(x=>x[0]==="text"&&x[1]==="●"));
-  const portraitNoBoardUrl=clone();delete portraitNoBoardUrl.boardUrl;
+  const portraitNoBoardUrl=clone();delete portraitNoBoardUrl.slots[0].url;
   const pw=await W.buildWidget(portraitNoBoardUrl,layout);
   assert.equal(pw.children[0].children[1].children[0].url,undefined);
-  // Board mode with generic count/columns and incomplete last row.
-  const bf=clone();bf.columns=3;bf.launchers=bf.launchers.slice(0,5);
+  // Text-grid with generic count/columns and incomplete last row.
+  const bf=clone();bf.slots[1].columns=3;bf.slots[1].launchers=bf.slots[1].launchers.slice(0,5);
   const bw=await W.buildWidget(bf,layout);
   const bouter=bw.children[0].children[1];assert.equal(bouter.children.length,2);
   const bcells=bouter.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
   assert.equal(bcells.length,6);
   assert.equal(bcells[5].url,undefined);
   assert.equal(bcells[5].backgroundImage,undefined);
-  assert.deepEqual(bcells.slice(0,5).map(x=>x.url),bf.launchers.map(W.tapUrl));
-  const single=clone();single.columns=1;single.launchers=single.launchers.slice(0,1);
+  assert.deepEqual(bcells.slice(0,5).map(x=>x.url),bf.slots[1].launchers.map(W.tapUrl));
+  const single=clone();single.slots[1].columns=1;single.slots[1].launchers=single.slots[1].launchers.slice(0,1);
   const sw=await W.buildWidget(single,layout);
   assert.equal(sw.children[0].children[1].children.length,2);
 });
 test("Safari callback only opens cached web targets, and preview falls back",async()=>{
-  mocks();W.writeCache(feed);globalThis.config.runsInWidget=false;globalThis.args.queryParameters.web=feed.launchers[0].url;await W.main();assert.deepEqual(events,[feed.launchers[0].url,"complete"]);
-  events=[];globalThis.args.queryParameters.web=feed.boardUrl;await W.main();assert.deepEqual(events,[feed.boardUrl,"complete"]);
+  mocks();W.writeCache(feed);globalThis.config.runsInWidget=false;globalThis.args.queryParameters.web=feed.slots[1].launchers[0].url;await W.main();assert.deepEqual(events,[feed.slots[1].launchers[0].url,"complete"]);
+  events=[];globalThis.args.queryParameters.web=feed.slots[0].url;await W.main();assert.deepEqual(events,[feed.slots[0].url,"complete"]);
   events=[];globalThis.args.queryParameters.web="https://untrusted.example/";await W.main();assert.deepEqual(events,["complete"]);
   events=[];globalThis.args.queryParameters.web="file://x";await W.main();assert.deepEqual(events,["complete"]);
-  files.clear();events=[];globalThis.args.queryParameters.web=feed.boardUrl;await W.main();assert.deepEqual(events,["complete"]);
+  files.clear();events=[];globalThis.args.queryParameters.web=feed.slots[0].url;await W.main();assert.deepEqual(events,["complete"]);
   mocks();globalThis.config.runsInWidget=false;await W.main();assert.deepEqual(events,["preview","complete"]);
   mocks();globalThis.config.runsInWidget=false;failPreview=true;await W.main();assert.deepEqual(events,["preview","large-preview","complete"]);
   mocks();globalThis.config.runsInWidget=false;failPreview=true;globalThis.Keychain.contains=()=>false;await W.main();assert.deepEqual(events,["preview","large-preview","complete"]);
@@ -303,12 +304,12 @@ test("Safari callback only opens cached web targets, and preview falls back",asy
 test("low-stimulation palette does not alter the supplied Board JSON",async()=>{
   mocks();
   const f=clone();
-  const original=structuredClone(f.board);
+  const original=structuredClone(f.slots[0].board);
   const layout=W.layoutFor("extraLargePortrait",440);
   const w=await W.buildWidget(f,layout);
   assert.equal(w.backgroundColor.hex,"#121A20");
-  assert.deepEqual(f.board,original);
-  f.darkBoard={...f.board,objects:[]};
+  assert.deepEqual(f.slots[0].board,original);
+  f.darkBoard={...f.slots[0].board,objects:[]};
   const next=await W.buildWidget(f,layout);
   assert.deepEqual(next.children[0].children[1].children[0].backgroundImage,w.children[0].children[1].children[0].backgroundImage);
   delete f.widgetUrl;
@@ -321,7 +322,7 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
   const layout=W.layoutFor("extraLargePortrait",440);
 
   // A single board slot fills the whole widget.
-  const boardOnly={version:1,slots:[{type:"board",board:feed.board,url:"https://example.com/board"}]};
+  const boardOnly={version:1,slots:[{type:"board",board:feed.slots[0].board,url:"https://example.com/board"}]};
   assert.equal(W.validFeed(boardOnly),true);
   const bw=await W.buildWidget(boardOnly,layout);
   const bOuter=bw.children[0].children[1];
@@ -335,8 +336,8 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
 
   // Two boards side by side with direction:"horizontal".
   const sideBoards={version:1,direction:"horizontal",slots:[
-    {type:"board",board:feed.board,weight:1},
-    {type:"board",board:feed.board,url:"https://example.com/right",weight:1}]};
+    {type:"board",board:feed.slots[0].board,weight:1},
+    {type:"board",board:feed.slots[0].board,url:"https://example.com/right",weight:1}]};
   assert.equal(W.validFeed(sideBoards),true);
   assert.equal(W.feedDirection(sideBoards),"horizontal");
   const sw=await W.buildWidget(sideBoards,W.layoutFor("extraLarge",440));
@@ -351,8 +352,8 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
 
   // Slots form: board on top, icon-grid below.
   const boardIcons={version:1,slots:[
-    {type:"board",board:feed.board,weight:430},
-    {type:"icon-grid",launchers:feed.launchers.map(l=>({...l,icon:"https://example.com/i.png"})),columns:4,weight:770}]};
+    {type:"board",board:feed.slots[0].board,weight:430},
+    {type:"icon-grid",launchers:feed.slots[1].launchers.map(l=>({...l,icon:"https://example.com/i.png"})),columns:4,weight:770}]};
   assert.equal(W.validFeed(boardIcons),true);
   const iw=await W.buildWidget(boardIcons,layout);
   const iOuter=iw.children[0].children[1];
@@ -360,28 +361,28 @@ test("explicit slot combinations: board only, horizontal boards, board+icon-grid
   assert.equal(iOuter.children[0].size.height,215);
   const iCells=iOuter.children[1].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
   assert.equal(iCells.length,16);
-  assert.deepEqual(iCells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.deepEqual(iCells.map(x=>x.url),feed.slots[1].launchers.map(W.tapUrl));
   assert.ok(iCells.every(c=>c.backgroundImage.ops.some(x=>x[0]==="image")));
 
   // A text-grid alone, without any board.
-  const textGridOnly={version:1,slots:[{type:"text-grid",launchers:feed.launchers,columns:4}]};
+  const textGridOnly={version:1,slots:[{type:"text-grid",launchers:feed.slots[1].launchers,columns:4}]};
   assert.equal(W.validFeed(textGridOnly),true);
   const tw=await W.buildWidget(textGridOnly,layout);
   const tOuter=tw.children[0].children[1];
   assert.equal(tOuter.children.length,1);
   const tCells=tOuter.children[0].children.flatMap(r=>r.children.filter(c=>c instanceof Stack));
   assert.equal(tCells.length,16);
-  assert.deepEqual(tCells.map(x=>x.url),feed.launchers.map(W.tapUrl));
+  assert.deepEqual(tCells.map(x=>x.url),feed.slots[1].launchers.map(W.tapUrl));
   for(const [index,cell] of tCells.entries()){
-    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===feed.launchers[index].name));
+    assert.ok(cell.backgroundImage.ops.some(x=>x[0]==="text"&&x[1]===feed.slots[1].launchers[index].name));
     assert.ok(cell.backgroundImage.ops.every(x=>x[0]!=="image"));
   }
 
   // Explicit theme:"system" in slots form: no dimming, and with no
   // readable appearance (widget) the baked slices fall back to dark.
   const systemFeed={version:1,theme:"system",slots:[
-    {type:"board",board:feed.board,weight:430},
-    {type:"text-grid",launchers:feed.launchers,columns:4,weight:770}]};
+    {type:"board",board:feed.slots[0].board,weight:430},
+    {type:"text-grid",launchers:feed.slots[1].launchers,columns:4,weight:770}]};
   assert.equal(W.validFeed(systemFeed),true);
   assert.equal(W.feedTheme(systemFeed),"system");
   const composed=W.composeSlots(systemFeed,layout,[]);
@@ -428,7 +429,7 @@ test("cell taps are not swallowed by the whole-widget target",async()=>{
   mocks();
   const layout=W.layoutFor("extraLargePortrait",440);
   const f={version:1,theme:"system",widgetUrl:"https://example.com/whole",slots:[
-    {type:"board",board:feed.board,url:"https://example.com/board",weight:430},
+    {type:"board",board:feed.slots[0].board,url:"https://example.com/board",weight:430},
     {type:"icon-grid",columns:4,weight:770,launchers:
       ["One","Two"].map(name=>({name,type:"app",url:"demoapp://",icon:"https://example.com/i.png"}))}]};
   const w=await W.buildWidget(f,layout);
@@ -468,7 +469,7 @@ test("grid labels are center-aligned in their cells",()=>{
     const ops=W.drawBoard(board).ops.filter(x=>x[0]==="text");
     assert.ok(ops.every(x=>x[3]==="center"));
   }
-  const boardOps=W.drawBoard(feed.board).ops.filter(x=>x[0]==="text");
+  const boardOps=W.drawBoard(feed.slots[0].board).ops.filter(x=>x[0]==="text");
   assert.ok(boardOps.length>0&&boardOps.every(x=>x[3]==="left"));
 });
 
@@ -483,7 +484,7 @@ test("board slot url takes web, shortcut and app targets and fills the slot",asy
   ];
   for(const [url,target] of targets){
     const f={version:1,slots:[
-      {type:"board",board:feed.board,url,weight:430},
+      {type:"board",board:feed.slots[0].board,url,weight:430},
       {type:"icon-grid",columns:4,weight:770,launchers:
         [{name:"One",type:"app",url:"demoapp://",icon:"https://example.com/i.png"}]}]};
     assert.equal(W.validFeed(f),true,url);
@@ -505,13 +506,13 @@ test("board slot url takes web, shortcut and app targets and fills the slot",asy
   }
   // Only HTTPS slot links are web targets for the Loader round trip.
   const mixed={version:1,slots:[
-    {type:"board",board:feed.board,url:"demoapp://open"},
+    {type:"board",board:feed.slots[0].board,url:"demoapp://open"},
     {type:"text",text:"x",url:"https://example.com/text"}]};
   assert.deepEqual(W.feedWebTargets(mixed),["https://example.com/text"]);
   // Dangerous schemes and slot-level grid urls are rejected.
   for(const url of ["http://x","javascript://x","file:///x","scriptable:///run/X",
     "shortcuts://run-shortcut","tel://123","https://exa mple.com"]){
-    assert.equal(W.validFeed({version:1,slots:[{type:"board",board:feed.board,url}]}),false,url);
+    assert.equal(W.validFeed({version:1,slots:[{type:"board",board:feed.slots[0].board,url}]}),false,url);
   }
   assert.equal(W.validFeed({version:1,slots:[
     {type:"icon-grid",url:"https://example.com/grid",launchers:
@@ -659,18 +660,9 @@ test("one board plus a palette mapping follows the resolved appearance",async()=
     {type:"text",text:"x",palette}]){
     assert.equal(W.validFeed({version:1,slots:[s]}),false,JSON.stringify(s.palette));
   }
-  // Legacy form carries board + palette too, and still accepts a
-  // plain single board without one.
-  const legacy={version:1,theme:"light",mode:"board",board,palette,
-    launchers:feed.launchers};
-  assert.equal(W.validFeed(legacy),true);
-  assert.equal(colors(W.composeSlots(legacy,layout,[])).bg,"#FFFFFF");
-  assert.equal(W.validFeed({...legacy,theme:"dark"}),true);
-  assert.equal(colors(W.composeSlots({...legacy,theme:"dark"},layout,[])).bg,"#172833");
-  const legacyPlain={...legacy};delete legacyPlain.palette;
-  assert.equal(W.validFeed(legacyPlain),true);
-  assert.equal(colors(W.composeSlots(legacyPlain,layout,[])).bg,"#111111");
-  assert.equal(W.validFeed({...legacy,palette:{light:{red:"#FFFFFF"}}}),false);
+  // Slots are the only form: a top-level board/palette (legacy
+  // shape) is rejected, palette lives on the board slot.
+  assert.equal(W.validFeed({version:1,theme:"light",board,palette}),false);
   // The widget builds from a palette feed end to end.
   const w=await W.buildWidget({version:1,theme:"light",slots:[slot]},layout);
   assert.equal(w.backgroundColor.hex,"#FFFFFF");
