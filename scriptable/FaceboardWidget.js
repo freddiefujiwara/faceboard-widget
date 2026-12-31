@@ -3,6 +3,7 @@ const KEY = "FACEBOARD_WIDGET_FEED_URL";
 const CACHE = "faceboard-widget-last.json";
 const SETUP_URL = "scriptable:///run/FaceboardWidgetSetup";
 const LOADER_URL = "scriptable:///run/FaceboardWidgetLoader";
+const SMARTBOARD_URL = "https://freddiefujiwara.com/smartboard/";
 
 function httpsUrl(value, fragments = false) {
   if (typeof value !== "string" || /[\s\\]/.test(value)) return false;
@@ -158,7 +159,9 @@ async function loadIcon(url) {
 }
 function webTap(url) { return LOADER_URL+"?web="+encodeURIComponent(url); }
 function tapUrl(launcher) {
-  return launcher.type==="web" ? webTap(launcher.url) : launcher.url;
+  // Only fragment-bearing web targets (magic links) go through the Loader,
+  // which opens the cached URL in Safari; plain web targets open directly.
+  return launcher.type==="web" && launcher.url.includes("#") ? webTap(launcher.url) : launcher.url;
 }
 // Only the widget chrome follows the system. Board JSON is drawn as supplied.
 function themeColor(light,dark) {
@@ -183,6 +186,7 @@ function notice(message) {
 async function buildWidget(feed,layout) {
   if(!layout) return notice("大きいウィジェットを選択してください");
   const w=makeWidget();
+  w.url=SMARTBOARD_URL;
   w.setPadding(layout.padding,layout.padding,layout.padding,layout.padding);
   const top=w.addImage(drawBoard(feed.board));
   top.imageSize=fitBoard(feed.board,layout.width,layout.boardHeight);
