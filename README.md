@@ -48,7 +48,8 @@ The client reads data from your server. It uses cached data when the server is o
 The screen is a list of slots. Each slot is one component, and the
 client renders them in order:
 
-- `board`: a Board JSON (landscape or portrait), optional link
+- `board`: a Board JSON (landscape or portrait), optional `url`
+  tap target for the whole board (HTTPS, app scheme, or shortcut)
 - `icon-grid`: launchers with icons and labels
 - `text-grid`: launchers as text only
 - `text`: a single line of text, optional link
