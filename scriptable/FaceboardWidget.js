@@ -236,16 +236,37 @@ const PALETTES={
   muted:{bg:"#121A20",fg:"#A8BCC6",separator:"#24313A",dim:true},
   system:{bg:"#172833",fg:"#D6E5EC",separator:"#354953",dim:false},
 };
+// Estimated glyph advance in em. Uppercase and wide letters are much
+// wider than the old flat 0.55 estimate; underestimating them made
+// short all-caps labels render at the maximum size and then wrap
+// mid-word inside their too-narrow draw rect.
 function textUnits(text) {
   let units=0;
-  for (const ch of text) units+=ch.codePointAt(0)>0x2e7f ? 1 : 0.55;
+  for (const ch of text) {
+    units+=ch.codePointAt(0)>0x2e7f ? 1
+      : /[MW]/.test(ch) ? 0.9
+      : /[A-Z]/.test(ch) ? 0.72
+      : /[mw]/.test(ch) ? 0.85
+      : /[ilj.,:;|']/.test(ch) ? 0.32
+      : /[0-9]/.test(ch) ? 0.56
+      : 0.55;
+  }
   return units;
 }
 function centeredText(id,text,region,maxFont,color) {
-  const font=Math.min(maxFont,(region.w-20)/textUnits(text),region.h*0.8);
+  const font=Math.min(maxFont,(region.w-24)/textUnits(text),region.h*0.8);
   const textW=textUnits(text)*font;
-  return {id,type:"text",text,x:region.x+(region.w-textW)/2,
-    y:region.y+(region.h-font)/2,w:textW+4,h:font,color};
+  // Give the draw rect slack over the estimate so a slightly wider
+  // real glyph run still fits on one line instead of wrapping.
+  const rectW=Math.min(region.w-8,textW*1.3+8);
+  return {id,type:"text",text,x:region.x+(region.w-rectW)/2,
+    y:region.y+(region.h-font)/2,w:rectW,h:font,color};
+}
+// One font size for every label in a grid: sized by the longest label
+// so short labels do not balloon, wrap, or look uneven next to long ones.
+function gridFont(launchers,cellW,maxFont) {
+  return Math.min(maxFont,
+    ...launchers.map(l=>(cellW-24)/textUnits(l.name)));
 }
 // Compose all slots into one canvas Board JSON sized for the widget.
 // Rendering slices the canvas per tap target (each board/text slot and
@@ -288,11 +309,12 @@ function composeSlots(feed,layout,icons) {
       const cellW=region.w/cols, rowH=region.h/rows;
       for (let i=1;i<cols;i++) objects.push({id:prefix+"vsep"+i,type:"rect",x:region.x+i*cellW-1,y:region.y,w:2,h:region.h,color:palette.separator});
       for (let i=1;i<rows;i++) objects.push({id:prefix+"hsep"+i,type:"rect",x:region.x,y:region.y+i*rowH-1,w:region.w,h:2,color:palette.separator});
+      const labelFont=gridFont(slot.launchers,cellW,slot.type === "text-grid" ? 34 : 24);
       slot.launchers.forEach((l,index)=>{
         const col=index%cols,row=Math.floor(index/cols);
         const cell={x:region.x+col*cellW,y:region.y+row*rowH,w:cellW,h:rowH};
         if (slot.type === "text-grid") {
-          objects.push(centeredText(prefix+"launcher"+index,l.name,cell,34,palette.fg));
+          objects.push(centeredText(prefix+"launcher"+index,l.name,cell,labelFont,palette.fg));
         } else {
           const iconSize=Math.min(cellW,cell.h)*0.55;
           const image=icons[iconIndex++];
@@ -303,7 +325,7 @@ function composeSlots(feed,layout,icons) {
               {x:cell.x,y:cell.y,w:cellW,h:cell.h*0.7},iconSize,palette.fg));
           }
           objects.push(centeredText(prefix+"launcher"+index,l.name,
-            {x:cell.x,y:cell.y+cell.h*0.68,w:cellW,h:cell.h*0.3},24,palette.fg));
+            {x:cell.x,y:cell.y+cell.h*0.68,w:cellW,h:cell.h*0.3},labelFont,palette.fg));
         }
       });
     }
@@ -341,8 +363,12 @@ async function buildWidget(feed,layout) {
   const {board,regions,extras,palette}=composeSlots(feed,layout,icons);
   const w=makeWidget();
   w.backgroundColor=new Color(palette.bg);
-  // Whole-widget tap target comes from the feed; unset means no target.
-  if(feed.widgetUrl) w.url=feed.widgetUrl;
+  // Cell links win over the whole-widget target: ListWidget.url
+  // overrides the widget configuration and, in the extra-large
+  // portrait family, swallows cell taps (every cell opened the
+  // whole-widget URL). Only set it when no slot has its own target.
+  const hasSlotTargets=slots.some(slot=>slot.url || slot.launchers);
+  if(feed.widgetUrl && !hasSlotTargets) w.url=feed.widgetUrl;
   const scale=Math.min(layout.width/layout.canvas.w,layout.height/layout.canvas.h);
   const wrapper=w.addStack();wrapper.layoutHorizontally();wrapper.spacing=0;
   wrapper.addSpacer();
@@ -368,11 +394,22 @@ async function buildWidget(feed,layout) {
           cell.size=new Size(cellW*scale,rowH*scale);
           cell.backgroundColor=new Color(palette.bg);
           if (idx < slot.launchers.length) {
-            cell.url=tapUrl(slot.launchers[idx]);
+            const target=tapUrl(slot.launchers[idx]);
+            cell.url=target;
             cell.backgroundImage=drawBoard(board,
               {x:region.x+col*cellW,y:region.y+row*rowH,w:cellW,h:rowH},extras);
+            // Inner link stack filling the cell, as in the pre-slot
+            // layout whose taps worked: a background-image slice with
+            // only a spacer child let taps fall through to the
+            // whole-widget target.
+            const link=cell.addStack();link.layoutVertically();link.spacing=0;
+            link.size=new Size(cellW*scale,rowH*scale);
+            link.url=target;
+            link.backgroundImage=cell.backgroundImage;
+            link.addSpacer();
+          } else {
+            cell.addSpacer();
           }
-          cell.addSpacer();
         }
       }
     }
