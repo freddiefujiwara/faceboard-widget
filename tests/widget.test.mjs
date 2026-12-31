@@ -29,6 +29,9 @@ test("three launcher types, URL security and magic-link fragments",()=>{
   assert.equal(W.tapUrl({type:"app",url:"comgooglemaps://"}),"comgooglemaps://");
   assert.equal(W.tapUrl({type:"shortcut",url:"shortcuts://run-shortcut?name=Demo"}),"shortcuts://run-shortcut?name=Demo");
   assert.equal(W.tapUrl({type:"web",url:"https://a/#magic=x"}),W.webTap("https://a/#magic=x"));
+  assert.equal(W.tapUrl({type:"web",url:"https://a/"}),"https://a/");
+  assert.equal(W.tapUrl({type:"app",url:"prefs:root"}),"App-prefs:");
+  assert.equal(W.tapUrl({type:"app",url:"app-prefs:root"}),"App-prefs:");
 });
 test("board validation rejects malformed content and supports static shapes",()=>{
   for(const b of [null,{schema:9},{schema:2,demo:false},{schema:2,demo:true,orientation:"other",objects:[]},{schema:2,demo:true,objects:null},{schema:2,demo:true,objects:Array(51).fill(base("rect"))},board(null),board(base("rect",{id:42})),board(base("rect",{id:"bad id"})),{schema:2,demo:true,objects:[base("rect"),base("ellipse")]},board(base("unknown")),board(base("ellipse"),{schema:1}),board(base("rect",{x:NaN})),board(base("rect",{x:-3})),board(base("rect",{y:-3})),board(base("rect",{w:0})),board(base("rect",{h:0})),board(base("line",{w:0,h:0})),board(base("rect",{color:42})),board(base("rect",{color:"red"})),board(base("text",{text:42})),board(base("text",{text:"x".repeat(201)})),board(base("image")),board(base("image",{src:"x".repeat(120001)})),board(base("image",{src:"https://x"})),board(base("polygon",{points:null})),board(base("polygon",{points:[]})),board(base("polygon",{points:Array(129).fill([0,0])})),board(base("polygon",{points:[[0,0],[0,1],null]})),board(base("polygon",{points:[[0,0],[1,1],[0]]})),board(base("polygon",{points:[[0,0],[1,1],[0,NaN]]})),board(base("polygon",{points:[[0,0],[1,1],[0,-1]]})),board(base("polygon",{points:[[0,0],[1,1],[0,2]]}))])assert.equal(W.validBoard(b),false);
@@ -128,7 +131,7 @@ test("cache, data and icons handle offline or invalid sources",async()=>{
 });
 test("entry point constructs 4 by 4 with each tap target; no auto launches",async()=>{
   mocks();await W.main();const widget=events[0];
-  assert.equal(events[1],"complete");assert.equal(widget.children[0].url,W.webTap(feed.boardUrl));
+  assert.equal(events[1],"complete");assert.equal(widget.url,"https://freddiefujiwara.com/smartboard/");assert.equal(widget.children[0].url,W.webTap(feed.boardUrl));
   const rows=widget.children.filter(x=>x instanceof Stack);assert.equal(rows.length,4);
   assert.equal(rows.flatMap(x=>x.children.filter(c=>c instanceof Stack)).length,16);
   const cells=rows.flatMap(x=>x.children.filter(c=>c instanceof Stack));
