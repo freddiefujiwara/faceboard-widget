@@ -144,6 +144,8 @@ function drawBoard(board,region,extras) {
       case "text":
         ctx.setTextColor(color);
         ctx.setFont(Font.systemFont(o.h));
+        if (o.align === "center") ctx.setTextAlignedCenter();
+        else ctx.setTextAlignedLeft();
         ctx.drawTextInRect(o.text || "",new Rect(o.x-view.x,o.y-view.y,o.w,Math.max(o.h,size.height-o.y)));
         break;
       case "image": {
@@ -255,12 +257,12 @@ function textUnits(text) {
 }
 function centeredText(id,text,region,maxFont,color) {
   const font=Math.min(maxFont,(region.w-24)/textUnits(text),region.h*0.8);
-  const textW=textUnits(text)*font;
-  // Give the draw rect slack over the estimate so a slightly wider
-  // real glyph run still fits on one line instead of wrapping.
-  const rectW=Math.min(region.w-8,textW*1.3+8);
-  return {id,type:"text",text,x:region.x+(region.w-rectW)/2,
-    y:region.y+(region.h-font)/2,w:rectW,h:font,color};
+  // Span the whole region and center-align inside it. A narrower
+  // centered rect still left-aligns the glyphs within the rect, so
+  // labels sat left of the icon; the full width also keeps slack
+  // over the estimate so wider glyph runs stay on one line.
+  return {id,type:"text",text,align:"center",x:region.x+4,
+    y:region.y+(region.h-font)/2,w:region.w-8,h:font,color};
 }
 // One font size for every label in a grid: sized by the longest label
 // so short labels do not balloon, wrap, or look uneven next to long ones.
