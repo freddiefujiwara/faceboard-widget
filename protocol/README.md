@@ -26,7 +26,12 @@ GET an HTTPS URL. The response is JSON.
   Board objects keep their own colors under every theme except
   "muted", which dims full-board backgrounds and softens board text,
   unless the board slot carries a palette mapping (below).
-- widgetUrl: optional HTTPS link for taps outside the slots
+- widgetUrl: optional fallback tap target for taps outside the
+  slots, with the same forms as a board/text slot url (HTTPS URL,
+  native app URL scheme including the root Settings launcher
+  "prefs:root", or shortcuts://run-shortcut?name=...). It is only
+  applied when no slot has its own target, so it never swallows
+  cell or slot taps.
 - slots: 1-8 components in order. Each has an optional weight
   (share of the main axis, default 1) and is one of:
   - board: {type:"board", board:<Board JSON schema 1 or 2>, palette?, url?}

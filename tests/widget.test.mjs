@@ -518,6 +518,43 @@ test("board slot url takes web, shortcut and app targets and fills the slot",asy
       [{name:"One",type:"app",url:"demoapp://",icon:"https://example.com/i.png"}]}]}),false);
 });
 
+test("widgetUrl fallback takes web, shortcut, app and Settings targets",async()=>{
+  mocks();
+  const layout=W.layoutFor("extraLargePortrait",440);
+  const targets=[
+    ["https://example.com/whole","https://example.com/whole"],
+    ["https://example.com/whole#magic=demo",W.webTap("https://example.com/whole#magic=demo")],
+    ["shortcuts://run-shortcut?name=Demo","shortcuts://run-shortcut?name=Demo"],
+    ["demoapp://open","demoapp://open"],
+    ["prefs:root","App-prefs:"],
+    ["app-prefs:root","App-prefs:"],
+  ];
+  for(const [url,target] of targets){
+    const f={version:1,widgetUrl:url,slots:[{type:"text",text:"hello"}]};
+    assert.equal(W.validFeed(f),true,url);
+    assert.equal(W.widgetTapUrl(url),target);
+    assert.equal((await W.buildWidget(f,layout)).url,target);
+  }
+  // Only the HTTPS form is a web target for the Loader round trip.
+  assert.deepEqual(W.feedWebTargets({version:1,widgetUrl:"https://example.com/whole#magic=demo",
+    slots:[{type:"text",text:"x"}]}),["https://example.com/whole#magic=demo"]);
+  assert.deepEqual(W.feedWebTargets({version:1,widgetUrl:"prefs:root",
+    slots:[{type:"text",text:"x"}]}),[]);
+  // Dangerous schemes, Settings deep links and plain HTTP reject the feed.
+  for(const url of ["http://x","javascript://x","file:///x","scriptable:///run/X",
+    "shortcuts://run-shortcut","tel://123","prefs:root=General","app-prefs://privacy"]){
+    assert.equal(W.validFeed({version:1,widgetUrl:url,
+      slots:[{type:"text",text:"x"}]}),false,url);
+  }
+  // Slot targets still win: the fallback is not applied over them.
+  const withSlot={version:1,widgetUrl:"prefs:root",slots:[
+    {type:"board",board:feed.slots[0].board,url:"prefs:root"}]};
+  assert.equal(W.validFeed(withSlot),true);
+  const w=await W.buildWidget(withSlot,layout);
+  assert.equal(w.url,undefined);
+  assert.equal(w.children[0].children[1].children[0].url,"App-prefs:");
+});
+
 test("light/dark fixed themes and system appearance resolution",async()=>{
   mocks();
   const layout=W.layoutFor("extraLargePortrait",440);
