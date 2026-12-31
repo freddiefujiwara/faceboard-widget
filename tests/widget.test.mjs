@@ -171,12 +171,16 @@ test("entry point constructs 4 by 4 with each tap target; no auto launches",asyn
     const [iconRow,labelRow]=cell.children.filter(x=>x instanceof Stack);
     assert.equal(iconRow.size.width,cell.size.width);
     assert.equal(labelRow.size.width,cell.size.width);
-    assert.equal(iconRow.children[0].gap,undefined);
-    assert.equal(iconRow.children.at(-1).gap,undefined);
-    // The icon image carries no url of its own (WidgetImage links are only
-    // documented for medium/large); the row and cell stack links handle it.
+    // No WidgetImage element in the icon row: the icon is the row's
+    // background image (composed at the row aspect ratio, icon centered),
+    // so center taps are handled by the row/cell stack links.
     assert.equal(iconRow.url,W.tapUrl(feed.launchers[index]));
-    assert.equal(iconRow.children[1].url,undefined);
+    assert.ok(iconRow.children.every(c=>!("image" in c)));
+    assert.equal(iconRow.backgroundImage.size.width,cell.size.width*3);
+    assert.equal(iconRow.backgroundImage.size.height,layout.iconSize*3);
+    const drawn=iconRow.backgroundImage.ops.find(x=>x[0]==="image");
+    assert.equal(drawn[2].x,(cell.size.width-layout.iconSize)/2*3);
+    assert.equal(drawn[2].width,layout.iconSize*3);
     assert.equal(labelRow.children[1].text,feed.launchers[index].name);
     assert.equal(labelRow.children[0].gap,undefined);
     assert.equal(labelRow.children.at(-1).gap,undefined);
