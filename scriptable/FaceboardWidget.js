@@ -77,11 +77,13 @@ function validLaunchers(list,iconRequired) {
 function validColumns(columns) {
   return columns === undefined || (Number.isInteger(columns) && columns >= 1 && columns <= 8);
 }
-// A board/text slot link takes the same targets as a launcher cell:
-// an HTTPS URL, a shortcuts:// run-shortcut URL, or a native app
-// scheme. The kind is inferred from the URL itself, so feeds only
-// set "url" on the slot. Grid slots keep per-cell links and take
-// no slot-level url.
+// A board/text slot link -- and the whole-widget fallback
+// widgetUrl -- takes the same targets as a launcher cell: an HTTPS
+// URL, a shortcuts:// run-shortcut URL, or a native app scheme
+// (including the root Settings launcher, prefs:root). The kind is
+// inferred from the URL itself, so feeds only set "url" on the slot
+// or "widgetUrl" on the feed. Grid slots keep per-cell links and
+// take no slot-level url.
 function validSlotUrl(url) {
   return httpsUrl(url,true) || validTarget("shortcut",url) ||
     validTarget("app",url);
@@ -125,13 +127,14 @@ function validFeed(feed) {
   if (!feed || feed.version !== 1 ||
       ![undefined,"system","light","dark","muted"].includes(feed.theme) ||
       ![undefined,"vertical","horizontal"].includes(feed.direction) ||
-      (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true)) ||
+      (feed.widgetUrl !== undefined && !validSlotUrl(feed.widgetUrl)) ||
       ["board","boardUrl","launchers","mode","columns","palette"].some(k => feed[k] !== undefined)) return false;
   return Array.isArray(feed.slots) && feed.slots.length >= 1 && feed.slots.length <= 8 &&
     feed.slots.every(validSlot);
 }
 function feedWebTargets(feed) {
   const targets=[];
+  if (feed.widgetUrl && httpsUrl(feed.widgetUrl,true)) targets.push(feed.widgetUrl);
   for (const slot of feedSlots(feed)) {
     if (slot.url && httpsUrl(slot.url,true)) targets.push(slot.url);
     if (slot.launchers) for (const l of slot.launchers) if (l.type === "web") targets.push(l.url);
@@ -261,6 +264,13 @@ function tapUrl(launcher) {
   // "prefs:root" form often fails and the tap falls through to the widget URL.
   if (/^(?:app-)?prefs:root$/i.test(launcher.url)) return "App-prefs:";
   return launcher.url;
+}
+function widgetTapUrl(url) {
+  // Whole-widget fallback: plain HTTPS opens directly as before,
+  // fragment-bearing HTTPS goes through the Loader like a magic
+  // link, and app/shortcut targets open directly with the Settings
+  // root normalized to "App-prefs:".
+  return httpsUrl(url,true) && url.includes("#") ? webTap(url) : tapUrl({url});
 }
 function slotTapUrl(url) {
   // HTTPS slot links open through the Loader so fragment-bearing
@@ -464,7 +474,7 @@ async function buildWidget(feed,layout,darkAppearance) {
   // portrait family, swallows cell taps (every cell opened the
   // whole-widget URL). Only set it when no slot has its own target.
   const hasSlotTargets=slots.some(slot=>slot.url || slot.launchers);
-  if(feed.widgetUrl && !hasSlotTargets) w.url=feed.widgetUrl;
+  if(feed.widgetUrl && !hasSlotTargets) w.url=widgetTapUrl(feed.widgetUrl);
   const scale=Math.min(layout.width/layout.canvas.w,layout.height/layout.canvas.h);
   const wrapper=w.addStack();wrapper.layoutHorizontally();wrapper.spacing=0;
   wrapper.addSpacer();
@@ -549,4 +559,4 @@ async function main() {
   }
   Script.complete();
 }
-module.exports={httpsUrl,validTarget,validBoard,validFeed,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,detectDarkAppearance,paletteFor,mappedColor,chromeColor,composeSlots,buildWidget,main};
+module.exports={httpsUrl,validTarget,validBoard,validFeed,feedTheme,feedDirection,feedSlots,feedWebTargets,boardSize,fitBoard,drawBoard,layoutFor,readFeedUrl,readCache,writeCache,loadFeed,iconKey,loadIcon,webTap,tapUrl,slotTapUrl,widgetTapUrl,detectDarkAppearance,paletteFor,mappedColor,chromeColor,composeSlots,buildWidget,main};
