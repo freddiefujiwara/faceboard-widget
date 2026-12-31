@@ -223,7 +223,12 @@ async function buildWidget(feed,layout) {
       iconRow.size=new Size(cellWidth,layout.iconSize);
       iconRow.addSpacer();
       if(icons[idx]){
-        const icon=iconRow.addImage(icons[idx]);icon.url=target;icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
+        // No url on the image itself: WidgetImage links are only documented
+        // for medium/large widgets, and on extra-large portrait a tap on the
+        // icon often fell through to the whole-widget URL while the label
+        // (WidgetText) worked. Leaving the image untargeted lets the
+        // surrounding iconRow/cell stack link handle the tap.
+        const icon=iconRow.addImage(icons[idx]);icon.imageSize=new Size(layout.iconSize,layout.iconSize);icon.centerAlignImage();
       }else{
         const fallback=iconRow.addText("●");fallback.url=target;fallback.font=Font.systemFont(layout.iconSize-5);fallback.textColor=themeColor("#6C899B","#A9C3D2");fallback.centerAlignText();
       }
