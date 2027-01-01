@@ -5,6 +5,13 @@
 // loads scriptable/FaceboardWidget.js and calls its validFeed,
 // paletteFor, mappedColor, composeSlots, tapUrl and slotTapUrl,
 // so the preview cannot drift from the client.
+//
+// Sections: ?feed= URL handling, feed loading, rejection
+// diagnostics, tap targets, dummy sample feeds.
+
+// ------------------------------------------------------------------
+// ?feed= URL handling and feed loading
+// ------------------------------------------------------------------
 
 export function feedUrlFromSearch(search) {
   const value = new URLSearchParams(search).get("feed");
@@ -55,73 +62,93 @@ export async function loadFeedFromUrl(url, fetchFn) {
   }
 }
 
+// ------------------------------------------------------------------
+// Rejection diagnostics
+// ------------------------------------------------------------------
+
+const THEMES = [undefined, "system", "light", "dark", "muted"];
+const DIRECTIONS = [undefined, "vertical", "horizontal"];
+const LEGACY_FEED_KEYS = ["board", "boardUrl", "launchers", "mode", "columns", "palette"];
+const FEED_KEYS = ["version", "theme", "direction", "widgetUrl", "slots"];
+const SLOT_TYPES = ["board", "icon-grid", "text-grid", "text"];
+const SLOT_KEYS = {
+  "board": ["type", "board", "palette", "url", "weight"],
+  "icon-grid": ["type", "launchers", "columns", "gridLines", "weight"],
+  "text-grid": ["type", "launchers", "columns", "gridLines", "weight"],
+  "text": ["type", "text", "url", "weight"],
+};
+const LAUNCHER_KEYS = ["name", "icon", "type", "url"];
+
+// Placement rules the client enforces through its key lists,
+// spelled out so the simulator can name the actual mistake.
+const PLACEMENT_RULES = [
+  ["palette", ["board"], "palette は board slot にだけ書けます。"],
+  ["gridLines", ["icon-grid", "text-grid"], "gridLines は格子slotにだけ書けます。"],
+  ["url", ["board", "text"], "url は board / text slot にだけ書けます。"],
+];
+
+function unknownKeyNotes(object, allowed, describe) {
+  const notes = [];
+  for (const key of Object.keys(object)) {
+    if (!allowed.includes(key)) notes.push(describe(key));
+  }
+  return notes;
+}
+
+function slotDiagnostics(slot, index) {
+  const notes = [];
+  const at = "slots[" + index + "] ";
+  if (!slot || !SLOT_TYPES.includes(slot.type)) {
+    notes.push(at + "の type が不正です。");
+  }
+  for (const [key, types, message] of PLACEMENT_RULES) {
+    if (slot && slot[key] !== undefined && !types.includes(slot.type)) {
+      notes.push(at + "の " + message);
+    }
+  }
+  const slotKeys = SLOT_KEYS[slot && slot.type];
+  if (slotKeys) {
+    notes.push(...unknownKeyNotes(slot, slotKeys,
+      key => at + "の未知の項目 " + key + " があると配信全体が弾かれます。"));
+    for (const launcher of slot.launchers || []) {
+      notes.push(...unknownKeyNotes(launcher || {}, LAUNCHER_KEYS,
+        key => at + "の launcher の未知の項目 " + key +
+          " があると配信全体が弾かれます。"));
+    }
+  }
+  return notes;
+}
+
 // Human-readable reasons a feed may be rejected. The authority is
 // the client's validFeed; this only explains the common cases.
 export function feedDiagnostics(feed) {
-  const notes = [];
   if (!feed || typeof feed !== "object") return ["JSONオブジェクトではありません。"];
+  const notes = [];
   if (feed.version !== 1) notes.push("version は 1 が必要です。");
-  if (![undefined, "system", "light", "dark", "muted"].includes(feed.theme)) {
+  if (!THEMES.includes(feed.theme)) {
     notes.push("theme は system / light / dark / muted のいずれかです。");
   }
-  if (![undefined, "vertical", "horizontal"].includes(feed.direction)) {
+  if (!DIRECTIONS.includes(feed.direction)) {
     notes.push("direction は vertical / horizontal のいずれかです。");
   }
-  for (const key of ["board", "boardUrl", "launchers", "mode", "columns", "palette"]) {
+  for (const key of LEGACY_FEED_KEYS) {
     if (feed[key] !== undefined) {
       notes.push("旧形式のトップレベル項目 " + key + " があると配信全体が弾かれます。");
     }
   }
-  for (const key of Object.keys(feed)) {
-    if (!["version", "theme", "direction", "widgetUrl", "slots",
-          "board", "boardUrl", "launchers", "mode", "columns", "palette"].includes(key)) {
-      notes.push("未知のトップレベル項目 " + key + " があると配信全体が弾かれます。");
-    }
-  }
+  notes.push(...unknownKeyNotes(feed, [...FEED_KEYS, ...LEGACY_FEED_KEYS],
+    key => "未知のトップレベル項目 " + key + " があると配信全体が弾かれます。"));
   if (!Array.isArray(feed.slots) || feed.slots.length < 1 || feed.slots.length > 8) {
     notes.push("slots は1〜8件の配列が必要です。");
   } else {
-    feed.slots.forEach((slot, index) => {
-      if (!slot || !["board", "icon-grid", "text-grid", "text"].includes(slot.type)) {
-        notes.push("slots[" + index + "] の type が不正です。");
-      }
-      if (slot && slot.palette !== undefined && slot.type !== "board") {
-        notes.push("slots[" + index + "] の palette は board slot にだけ書けます。");
-      }
-      if (slot && slot.gridLines !== undefined &&
-          !["icon-grid", "text-grid"].includes(slot.type)) {
-        notes.push("slots[" + index + "] の gridLines は格子slotにだけ書けます。");
-      }
-      if (slot && slot.url !== undefined &&
-          !["board", "text"].includes(slot.type)) {
-        notes.push("slots[" + index + "] の url は board / text slot にだけ書けます。");
-      }
-      const slotKeys = {
-        "board": ["type", "board", "palette", "url", "weight"],
-        "icon-grid": ["type", "launchers", "columns", "gridLines", "weight"],
-        "text-grid": ["type", "launchers", "columns", "gridLines", "weight"],
-        "text": ["type", "text", "url", "weight"],
-      }[slot && slot.type];
-      if (slotKeys) {
-        for (const key of Object.keys(slot)) {
-          if (!slotKeys.includes(key)) {
-            notes.push("slots[" + index + "] の未知の項目 " + key +
-              " があると配信全体が弾かれます。");
-          }
-        }
-        for (const launcher of slot.launchers || []) {
-          for (const key of Object.keys(launcher || {})) {
-            if (!["name", "icon", "type", "url"].includes(key)) {
-              notes.push("slots[" + index + "] の launcher の未知の項目 " + key +
-                " があると配信全体が弾かれます。");
-            }
-          }
-        }
-      }
-    });
+    feed.slots.forEach((slot, index) => notes.push(...slotDiagnostics(slot, index)));
   }
   return notes;
 }
+
+// ------------------------------------------------------------------
+// Tap targets
+// ------------------------------------------------------------------
 
 // Every tap target the widget would install, in slot order.
 // helpers are the client's tapUrl / slotTapUrl so the effective
@@ -129,9 +156,10 @@ export function feedDiagnostics(feed) {
 export function tapTargets(feed, helpers) {
   const targets = [];
   feed.slots.forEach((slot, slotIndex) => {
+    const at = "slot " + (slotIndex + 1) + "（" + slot.type + "）";
     if (slot.url) {
       targets.push({
-        label: "slot " + (slotIndex + 1) + "（" + slot.type + "）全体",
+        label: at + "全体",
         feedUrl: slot.url,
         effectiveUrl: helpers.slotTapUrl(slot.url),
       });
@@ -139,15 +167,15 @@ export function tapTargets(feed, helpers) {
     if (slot.launchers) {
       for (const launcher of slot.launchers) {
         targets.push({
-          label: "slot " + (slotIndex + 1) + "（" + slot.type + "） " + launcher.name,
+          label: at + " " + launcher.name,
           feedUrl: launcher.url,
           effectiveUrl: helpers.tapUrl(launcher),
         });
       }
     }
   });
-  const hasSlotTargets = feed.slots.some((slot) => slot.url || slot.launchers);
   if (feed.widgetUrl) {
+    const hasSlotTargets = feed.slots.some((slot) => slot.url || slot.launchers);
     targets.push({
       label: hasSlotTargets
         ? "widgetUrl（全体タップ先。slot側のタップ先があるため実際は設定されません）"
@@ -159,6 +187,17 @@ export function tapTargets(feed, helpers) {
   return targets;
 }
 
+function gridHit(slot, region, x, y, helpers) {
+  const cols = slot.columns || 4;
+  const rows = Math.ceil(slot.launchers.length / cols);
+  const col = Math.floor((x - region.x) / (region.w / cols));
+  const row = Math.floor((y - region.y) / (region.h / rows));
+  const launcher = slot.launchers[row * cols + col];
+  return launcher
+    ? { label: launcher.name, feedUrl: launcher.url, effectiveUrl: helpers.tapUrl(launcher) }
+    : null;
+}
+
 // Which tap target a canvas point hits. regions come from the
 // client's composeSlots; grid cells subdivide their region.
 export function hitTarget(feed, regions, x, y, helpers) {
@@ -166,16 +205,7 @@ export function hitTarget(feed, regions, x, y, helpers) {
     if (x < region.x || x >= region.x + region.w ||
         y < region.y || y >= region.y + region.h) continue;
     const slot = region.slot;
-    if (slot.launchers) {
-      const cols = slot.columns || 4;
-      const rows = Math.ceil(slot.launchers.length / cols);
-      const col = Math.floor((x - region.x) / (region.w / cols));
-      const row = Math.floor((y - region.y) / (region.h / rows));
-      const launcher = slot.launchers[row * cols + col];
-      return launcher
-        ? { label: launcher.name, feedUrl: launcher.url, effectiveUrl: helpers.tapUrl(launcher) }
-        : null;
-    }
+    if (slot.launchers) return gridHit(slot, region, x, y, helpers);
     return slot.url
       ? { label: slot.type + " slot", feedUrl: slot.url, effectiveUrl: helpers.slotTapUrl(slot.url) }
       : null;
@@ -183,88 +213,124 @@ export function hitTarget(feed, regions, x, y, helpers) {
   return null;
 }
 
+// ------------------------------------------------------------------
+// Dummy sample feeds (no personal code, URLs or numbers)
+// ------------------------------------------------------------------
+
 function dummyBoard(objects, orientation) {
   return { schema: 2, demo: true, orientation, objects };
 }
 
-function dummyLaunchers(names, withIcons) {
-  return names.map((name) => {
-    const launcher = { name, type: "web", url: "https://example.com/" + name.toLowerCase() };
-    if (withIcons) {
-      launcher.icon = "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png";
-    }
-    return launcher;
-  });
-}
-
+const DUMMY_ICON =
+  "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png";
 const DUMMY_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot",
   "Golf", "Hotel", "India", "Juliett", "Kilo", "Lima", "Mike", "November",
   "Oscar", "Papa"];
 
-// Dummy samples only: no personal code, URLs or numbers.
-export function sampleFeeds() {
-  const face = dummyBoard([
-    { id: "bg", type: "rect", x: 0, y: 0, w: 675, h: 1200, color: "#FFFFFF" },
-    { id: "ring", type: "ellipse", x: 87, y: 300, w: 500, h: 500, color: "#EDEDEA" },
-    { id: "face", type: "ellipse", x: 137, y: 350, w: 400, h: 400, color: "#FFFFFF" },
-    { id: "eye-l", type: "rect", x: 237, y: 540, w: 60, h: 8, color: "#2B2B2B" },
-    { id: "eye-r", type: "rect", x: 377, y: 540, w: 60, h: 8, color: "#2B2B2B" },
-    { id: "cheek-l", type: "ellipse", x: 207, y: 600, w: 50, h: 20, color: "#E2D6D6" },
-    { id: "cheek-r", type: "ellipse", x: 417, y: 600, w: 50, h: 20, color: "#E2D6D6" },
-    { id: "mouth", type: "ellipse", x: 317, y: 640, w: 40, h: 16, color: "#2B2B2B" },
-    { id: "zzz", type: "text", x: 500, y: 300, w: 120, h: 44, color: "#555555", text: "Zzz" },
-    { id: "message", type: "text", x: 87, y: 860, w: 500, h: 48, color: "#1A1A1A", align: "center", text: "おやすみなさい" },
-  ], "portrait");
-  const facePalette = {
-    light: { "#FFFFFF": "#FFFFFF", "#EDEDEA": "#EDEDEA", "#2B2B2B": "#2B2B2B", "#E2D6D6": "#E2D6D6", "#555555": "#555555", "#1A1A1A": "#1A1A1A" },
-    dark: { "#FFFFFF": "#202124", "#EDEDEA": "#2E3134", "#2B2B2B": "#E8E8E6", "#E2D6D6": "#7D6468", "#555555": "#B8BCBE", "#1A1A1A": "#F5F5F3" },
-  };
-  const header = dummyBoard([
-    { id: "bg", type: "rect", x: 0, y: 0, w: 1200, h: 675, color: "#172833" },
-    { id: "title", type: "text", x: 60, y: 60, w: 800, h: 64, color: "#D6E5EC", text: "Sample board" },
-    { id: "sub", type: "text", x: 60, y: 160, w: 800, h: 40, color: "#8FB4C7", text: "Dummy data for layout checks" },
-    { id: "bar", type: "rect", x: 60, y: 300, w: 720, h: 36, color: "#8FB4C7" },
-    { id: "bar2", type: "rect", x: 60, y: 380, w: 480, h: 36, color: "#354953" },
-  ], "landscape");
-  const headerPalette = {
-    light: { "#172833": "#FFFFFF", "#D6E5EC": "#1A1A1A", "#8FB4C7": "#466276", "#354953": "#D9D9D9" },
-    dark: { "#172833": "#172833", "#D6E5EC": "#D6E5EC", "#8FB4C7": "#8FB4C7", "#354953": "#354953" },
-  };
-  const bars = [3, 5, 2, 6, 4, 7, 5, 3, 6, 8, 4, 5];
-  const graphObjects = [
-    { id: "bg", type: "rect", x: 0, y: 0, w: 1200, h: 675, color: "#172833" },
-    { id: "title", type: "text", x: 60, y: 40, w: 800, h: 48, color: "#D6E5EC", text: "Dummy activity" },
-  ];
-  bars.forEach((value, index) => {
-    graphObjects.push({
-      id: "bar" + index, type: "rect",
-      x: 80 + index * 88, y: 560 - value * 48, w: 56, h: value * 48,
-      color: "#8FB4C7",
-    });
+function dummyLaunchers(names, withIcons) {
+  return names.map((name) => {
+    const launcher = { name, type: "web", url: "https://example.com/" + name.toLowerCase() };
+    if (withIcons) launcher.icon = DUMMY_ICON;
+    return launcher;
   });
-  const lineObjects = [
-    { id: "bg", type: "rect", x: 0, y: 0, w: 1200, h: 675, color: "#172833" },
-    { id: "title", type: "text", x: 60, y: 40, w: 800, h: 48, color: "#D6E5EC", text: "Dummy trend" },
+}
+
+function rect(id, x, y, w, h, color) {
+  return { id, type: "rect", x, y, w, h, color };
+}
+
+function ellipse(id, x, y, w, h, color) {
+  return { id, type: "ellipse", x, y, w, h, color };
+}
+
+function boardText(id, x, y, w, h, color, text, align) {
+  const object = { id, type: "text", x, y, w, h, color };
+  if (align) object.align = align;
+  object.text = text;
+  return object;
+}
+
+// Identity light table plus a dark recoloring, for the face board.
+const FACE_PALETTE = {
+  light: { "#FFFFFF": "#FFFFFF", "#EDEDEA": "#EDEDEA", "#2B2B2B": "#2B2B2B", "#E2D6D6": "#E2D6D6", "#555555": "#555555", "#1A1A1A": "#1A1A1A" },
+  dark: { "#FFFFFF": "#202124", "#EDEDEA": "#2E3134", "#2B2B2B": "#E8E8E6", "#E2D6D6": "#7D6468", "#555555": "#B8BCBE", "#1A1A1A": "#F5F5F3" },
+};
+
+// Dark-authored boards with a light recoloring table.
+const DARK_BOARD_PALETTE = {
+  light: { "#172833": "#FFFFFF", "#D6E5EC": "#1A1A1A", "#8FB4C7": "#466276", "#354953": "#D9D9D9" },
+  dark: { "#172833": "#172833", "#D6E5EC": "#D6E5EC", "#8FB4C7": "#8FB4C7", "#354953": "#354953" },
+};
+
+function faceBoard() {
+  return dummyBoard([
+    rect("bg", 0, 0, 675, 1200, "#FFFFFF"),
+    ellipse("ring", 87, 300, 500, 500, "#EDEDEA"),
+    ellipse("face", 137, 350, 400, 400, "#FFFFFF"),
+    rect("eye-l", 237, 540, 60, 8, "#2B2B2B"),
+    rect("eye-r", 377, 540, 60, 8, "#2B2B2B"),
+    ellipse("cheek-l", 207, 600, 50, 20, "#E2D6D6"),
+    ellipse("cheek-r", 417, 600, 50, 20, "#E2D6D6"),
+    ellipse("mouth", 317, 640, 40, 16, "#2B2B2B"),
+    boardText("zzz", 500, 300, 120, 44, "#555555", "Zzz"),
+    boardText("message", 87, 860, 500, 48, "#1A1A1A", "おやすみなさい", "center"),
+  ], "portrait");
+}
+
+function headerBoard() {
+  return dummyBoard([
+    rect("bg", 0, 0, 1200, 675, "#172833"),
+    boardText("title", 60, 60, 800, 64, "#D6E5EC", "Sample board"),
+    boardText("sub", 60, 160, 800, 40, "#8FB4C7", "Dummy data for layout checks"),
+    rect("bar", 60, 300, 720, 36, "#8FB4C7"),
+    rect("bar2", 60, 380, 480, 36, "#354953"),
+  ], "landscape");
+}
+
+function activityBoard() {
+  const bars = [3, 5, 2, 6, 4, 7, 5, 3, 6, 8, 4, 5];
+  const objects = [
+    rect("bg", 0, 0, 1200, 675, "#172833"),
+    boardText("title", 60, 40, 800, 48, "#D6E5EC", "Dummy activity"),
+    ...bars.map((value, index) =>
+      rect("bar" + index, 80 + index * 88, 560 - value * 48, 56, value * 48, "#8FB4C7")),
   ];
+  return dummyBoard(objects, "landscape");
+}
+
+function trendBoard() {
   const points = [4, 5, 4, 6, 5, 7, 6, 5, 6, 7, 6, 7];
+  const objects = [
+    rect("bg", 0, 0, 1200, 675, "#172833"),
+    boardText("title", 60, 40, 800, 48, "#D6E5EC", "Dummy trend"),
+  ];
   points.forEach((value, index) => {
     if (index === 0) return;
-    lineObjects.push({
+    objects.push({
       id: "line" + index, type: "line",
       x: 80 + (index - 1) * 92, y: 560 - points[index - 1] * 52,
       w: 92, h: (points[index - 1] - value) * 52,
       color: "#8FB4C7",
     });
   });
+  return dummyBoard(objects, "landscape");
+}
+
+function boardSlot(board, palette, weight) {
+  return { type: "board", board, palette, weight };
+}
+
+export function sampleFeeds() {
+  const header = headerBoard();
   return {
     night: {
       version: 1, theme: "system",
-      slots: [{ type: "board", board: face, palette: facePalette, weight: 1200 }],
+      slots: [boardSlot(faceBoard(), FACE_PALETTE, 1200)],
     },
     normal: {
       version: 1, theme: "system",
       slots: [
-        { type: "board", board: header, palette: headerPalette, url: "https://example.com/board", weight: 430 },
+        { type: "board", board: header, palette: DARK_BOARD_PALETTE, url: "https://example.com/board", weight: 430 },
         { type: "icon-grid", launchers: dummyLaunchers(DUMMY_NAMES, true), columns: 4, gridLines: false, weight: 770 },
       ],
       widgetUrl: "https://example.com/",
@@ -272,14 +338,14 @@ export function sampleFeeds() {
     morning: {
       version: 1, theme: "system",
       slots: [
-        { type: "board", board: dummyBoard(graphObjects, "landscape"), palette: headerPalette, url: "prefs:root", weight: 600 },
-        { type: "board", board: dummyBoard(lineObjects, "landscape"), palette: headerPalette, url: "prefs:root", weight: 600 },
+        { type: "board", board: activityBoard(), palette: DARK_BOARD_PALETTE, url: "prefs:root", weight: 600 },
+        { type: "board", board: trendBoard(), palette: DARK_BOARD_PALETTE, url: "prefs:root", weight: 600 },
       ],
     },
     textGrid: {
       version: 1, theme: "muted",
       slots: [
-        { type: "board", board: header, palette: headerPalette, weight: 430 },
+        boardSlot(header, DARK_BOARD_PALETTE, 430),
         { type: "text-grid", launchers: dummyLaunchers(DUMMY_NAMES, false), columns: 4, weight: 770 },
       ],
     },
