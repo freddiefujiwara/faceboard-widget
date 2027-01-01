@@ -221,3 +221,33 @@ test("hitTarget resolves cells, slots and empty space", () => {
   const plainRegions = client.composeSlots(plainText, layout, [], true).regions;
   assert.equal(hitTarget(plainText, plainRegions, 10, 10, client), null);
 });
+
+test("simulator page shows only the URL input and preview first", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../simulator/index.html", import.meta.url), "utf8");
+  const at = (needle) => {
+    const index = html.indexOf(needle);
+    assert.notEqual(index, -1, needle);
+    return index;
+  };
+  // URL input, then preview, then the collapsed details.
+  assert.ok(at('id="feedUrl"') < at('id="preview"'));
+  assert.ok(at('id="preview"') < at("<details>"));
+  assert.doesNotMatch(html, /<details open/);
+  assert.doesNotMatch(html, /<h1|<h2/);
+  // Every auxiliary control lives inside the details.
+  for (const id of ["themeOverride", "appearance", "layout", "simTime",
+    "loadPatternSample", "paste", "loadPaste", "targets", "jsonView", "resolved"]) {
+    assert.ok(at(`id="${id}"`) > at("<details>"), id);
+  }
+  assert.ok(at("data-sample=") > at("<details>"));
+  // One short note line; no long CORS/token explanation on the page.
+  assert.equal(html.match(/class="note"/g).length, 3);
+  assert.doesNotMatch(html, /Access-Control-Allow-Origin|アドレスバー/);
+  // All ids the DOM glue looks up still exist exactly once.
+  for (const id of ["feedUrl", "loadUrl", "themeOverride", "appearance", "layout",
+    "simTime", "loadPatternSample", "patternLabel", "preview", "clickResult",
+    "status", "resolved", "targets", "paste", "loadPaste", "jsonView"]) {
+    assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
+  }
+});

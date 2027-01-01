@@ -146,14 +146,14 @@ function render() {
   const valid = client.validFeed(feed);
   $("jsonView").textContent = JSON.stringify(currentFeed, null, 2);
   if (!valid) {
-    setStatus("クライアントの検証（validFeed）で弾かれる配信です。" +
+    setStatus("検証で弾かれる配信です。" +
       (diagnostics.length ? "\n" + diagnostics.join("\n") : ""), true);
     $("resolved").textContent = "";
     $("targets").replaceChildren();
     lastRegions = [];
     return;
   }
-  setStatus(diagnostics.length ? diagnostics.join("\n") : "検証OK（validFeed）。", false);
+  setStatus(diagnostics.join("\n"), false);
 
   const appearance = $("appearance").value;
   // Inside a widget the appearance cannot be read and the client
@@ -210,7 +210,7 @@ function showFeed(feed) {
 }
 
 async function loadFromUrl(url) {
-  setStatus("読み込み中: " + url, false);
+  setStatus("読み込み中…", false);
   try {
     const feed = await loadFeedFromUrl(url, (u, options) => fetch(u, options));
     showFeed(feed);
@@ -266,7 +266,7 @@ async function init() {
     const y = (event.clientY - rect.top) / rect.height * lastCanvas.h;
     const hit = hitTarget(effectiveFeed(), lastRegions, x, y, client);
     $("clickResult").textContent = hit
-      ? "タップ先: " + hit.label + " → " + hit.effectiveUrl + "（実際には開きません）"
+      ? "タップ先: " + hit.label + " → " + hit.effectiveUrl
       : "この場所にタップ先はありません。";
   });
   updatePatternLabel();
@@ -276,7 +276,7 @@ async function init() {
     $("feedUrl").value = feedUrl;
     await loadFromUrl(feedUrl);
   } else if (new URLSearchParams(location.search).has("feed")) {
-    setStatus("?feed= の値がURLとして読めませんでした。", true);
+    setStatus("URLとして読めませんでした。", true);
     showFeed(samples.normal);
   } else {
     showFeed(samples.normal);
