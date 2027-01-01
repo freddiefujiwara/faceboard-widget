@@ -25,24 +25,6 @@ export function searchWithFeed(search, feedUrl) {
   return text ? "?" + text : "";
 }
 
-// Time-of-day patterns the generator switches between (Asia/Tokyo,
-// start inclusive, end exclusive). The simulator only labels the
-// pattern and loads the matching dummy sample; the real switching
-// happens on the generator side, so a loaded feed does not change
-// when the simulated time changes.
-export function patternForMinutes(minutes) {
-  if (minutes >= 22 * 60 || minutes < 4 * 60) return "night";
-  if (minutes >= 7 * 60 && minutes < 8 * 60) return "morning";
-  return "normal";
-}
-
-export function minutesFromTimeText(text) {
-  const match = /^([0-9]{1,2}):([0-9]{2})$/.exec(text || "");
-  if (!match) return null;
-  const hours = Number(match[1]), mins = Number(match[2]);
-  return hours <= 23 && mins <= 59 ? hours * 60 + mins : null;
-}
-
 export function parseFeedText(text) {
   try {
     return { feed: JSON.parse(text), error: null };
@@ -90,6 +72,12 @@ export function feedDiagnostics(feed) {
       notes.push("旧形式のトップレベル項目 " + key + " があると配信全体が弾かれます。");
     }
   }
+  for (const key of Object.keys(feed)) {
+    if (!["version", "theme", "direction", "widgetUrl", "slots",
+          "board", "boardUrl", "launchers", "mode", "columns", "palette"].includes(key)) {
+      notes.push("未知のトップレベル項目 " + key + " があると配信全体が弾かれます。");
+    }
+  }
   if (!Array.isArray(feed.slots) || feed.slots.length < 1 || feed.slots.length > 8) {
     notes.push("slots は1〜8件の配列が必要です。");
   } else {
@@ -107,6 +95,28 @@ export function feedDiagnostics(feed) {
       if (slot && slot.url !== undefined &&
           !["board", "text"].includes(slot.type)) {
         notes.push("slots[" + index + "] の url は board / text slot にだけ書けます。");
+      }
+      const slotKeys = {
+        "board": ["type", "board", "palette", "url", "weight"],
+        "icon-grid": ["type", "launchers", "columns", "gridLines", "weight"],
+        "text-grid": ["type", "launchers", "columns", "gridLines", "weight"],
+        "text": ["type", "text", "url", "weight"],
+      }[slot && slot.type];
+      if (slotKeys) {
+        for (const key of Object.keys(slot)) {
+          if (!slotKeys.includes(key)) {
+            notes.push("slots[" + index + "] の未知の項目 " + key +
+              " があると配信全体が弾かれます。");
+          }
+        }
+        for (const launcher of slot.launchers || []) {
+          for (const key of Object.keys(launcher || {})) {
+            if (!["name", "icon", "type", "url"].includes(key)) {
+              notes.push("slots[" + index + "] の launcher の未知の項目 " + key +
+                " があると配信全体が弾かれます。");
+            }
+          }
+        }
       }
     });
   }

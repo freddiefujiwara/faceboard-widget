@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import {
-  feedUrlFromSearch, searchWithFeed, patternForMinutes,
-  minutesFromTimeText, parseFeedText, loadFeedFromUrl,
+  feedUrlFromSearch, searchWithFeed, parseFeedText, loadFeedFromUrl,
   feedDiagnostics, tapTargets, hitTarget, sampleFeeds,
 } from "../simulator/simulator-core.js";
 
@@ -34,30 +33,6 @@ test("searchWithFeed sets and clears the feed parameter", () => {
     "?feed=https%3A%2F%2Fexample.com%2Ff.json&x=1");
   assert.equal(searchWithFeed("?feed=old", ""), "");
   assert.equal(searchWithFeed("?feed=old&x=1", null), "?x=1");
-});
-
-test("patternForMinutes matches the generator time bands", () => {
-  const at = (h, m) => patternForMinutes(h * 60 + m);
-  assert.equal(at(21, 59), "normal");
-  assert.equal(at(22, 0), "night");
-  assert.equal(at(23, 59), "night");
-  assert.equal(at(0, 0), "night");
-  assert.equal(at(3, 59), "night");
-  assert.equal(at(4, 0), "normal");
-  assert.equal(at(6, 59), "normal");
-  assert.equal(at(7, 0), "morning");
-  assert.equal(at(7, 59), "morning");
-  assert.equal(at(8, 0), "normal");
-});
-
-test("minutesFromTimeText parses HH:MM only", () => {
-  assert.equal(minutesFromTimeText("7:05"), 425);
-  assert.equal(minutesFromTimeText("23:59"), 1439);
-  assert.equal(minutesFromTimeText("24:00"), null);
-  assert.equal(minutesFromTimeText("12:60"), null);
-  assert.equal(minutesFromTimeText("noon"), null);
-  assert.equal(minutesFromTimeText(""), null);
-  assert.equal(minutesFromTimeText(undefined), null);
 });
 
 test("parseFeedText reports JSON errors", () => {
@@ -111,7 +86,8 @@ test("feedDiagnostics explains common rejections", () => {
       null,
     ],
   });
-  assert.equal(slotNotes.length, 5);
+  // 5 placement notes + 3 unknown-field notes (palette/gridLines/url).
+  assert.equal(slotNotes.length, 8);
   assert.deepEqual(feedDiagnostics({ version: 1, slots: [] }),
     ["slots は1〜8件の配列が必要です。"]);
 });

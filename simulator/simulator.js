@@ -134,7 +134,7 @@ function effectiveFeed() {
 }
 
 function render() {
-  if (!client || !currentFeed) return;
+  if (!currentFeed) return;
   const feed = effectiveFeed();
   const diagnostics = feedDiagnostics(feed);
   const valid = client.validFeed(feed);
@@ -202,7 +202,12 @@ async function loadFromUrl(url) {
   }
 }
 
-async function init() {
+export async function init() {
+  client = null;
+  currentFeed = null;
+  lastRegions = [];
+  lastCanvas = null;
+  imageCache.clear();
   try {
     client = await loadClientScript();
   } catch (error) {
@@ -228,7 +233,7 @@ async function init() {
     $(id).addEventListener("change", render);
   }
   $("preview").addEventListener("click", (event) => {
-    if (!currentFeed || !lastCanvas) return;
+    if (!lastCanvas) return;
     const rect = event.target.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width * lastCanvas.w;
     const y = (event.clientY - rect.top) / rect.height * lastCanvas.h;
@@ -242,11 +247,13 @@ async function init() {
     $("feedUrl").value = feedUrl;
     await loadFromUrl(feedUrl);
   } else if (new URLSearchParams(location.search).has("feed")) {
-    setStatus("URLとして読めませんでした。", true);
     showFeed(samples.normal);
+    setStatus("URLとして読めませんでした。", true);
   } else {
     showFeed(samples.normal);
   }
 }
 
+// Browser entry point. Tests set up a DOM mock, import this
+// module (which runs init once), then call init() per case.
 init();
