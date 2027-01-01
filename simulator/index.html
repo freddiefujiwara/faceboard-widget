@@ -81,7 +81,7 @@
   summary:hover { color: var(--ink); }
   details section { margin: 24px 0; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
-  input[type="time"], select, textarea {
+  select, textarea {
     width: 100%;
     padding: 11px 14px;
     border: 1px solid var(--line);
@@ -91,7 +91,7 @@
     font-size: 14.5px;
     line-height: 1.5;
   }
-  textarea { min-height: 96px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  textarea { min-height: 240px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   details button {
     margin: 8px 8px 0 0;
     padding: 8px 16px;
@@ -102,19 +102,6 @@
   details button:hover { background: var(--surface); border-color: var(--deep); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .row > div { flex: 1 1 160px; }
-  #targets { color: var(--muted); line-height: 1.85; }
-  pre {
-    overflow: auto;
-    margin: 0;
-    padding: 20px 22px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    color: var(--ink);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12px;
-    line-height: 1.8;
-  }
 </style>
 </head>
 <body>
@@ -124,7 +111,7 @@
       aria-label="配信JSONのURL">
     <button id="loadUrl" type="button">読み込む</button>
   </div>
-  <p class="note">CORSで読めない場合は詳細からJSONを貼り付け。トークン入りURLは履歴に残ります。</p>
+  <p class="note">CORSで読めない場合は詳細のJSON欄へ貼り付け。トークン入りURLは履歴に残ります。</p>
 
   <section id="previewWrap">
     <canvas id="preview" width="675" height="1200"></canvas>
@@ -168,37 +155,11 @@
     </section>
 
     <section>
-      <label for="simTime">時間帯（Asia/Tokyo）</label>
-      <div class="row">
-        <div><input id="simTime" type="time" value="12:00"></div>
-        <div>
-          <button id="loadPatternSample" type="button">その時間帯のサンプル</button>
-          <span id="patternLabel" class="note"></span>
-        </div>
-      </div>
-      <div>
-        <button type="button" data-sample="night">おやすみ</button>
-        <button type="button" data-sample="morning">グラフ2枚</button>
-        <button type="button" data-sample="normal">board＋16アイコン</button>
-        <button type="button" data-sample="textGrid">text-grid</button>
-      </div>
+      <label for="jsonEditor">配信JSON</label>
+      <textarea id="jsonEditor" placeholder='{"version":1,"slots":[...]}' spellcheck="false"></textarea>
+      <button id="applyJson" type="button">反映</button>
     </section>
 
-    <section>
-      <label for="paste">JSON貼り付け</label>
-      <textarea id="paste" placeholder='{"version":1,"slots":[...]}'></textarea>
-      <button id="loadPaste" type="button">反映</button>
-    </section>
-
-    <section>
-      <label>タップ先</label>
-      <ul id="targets"></ul>
-    </section>
-
-    <section>
-      <label>現在の配信JSON</label>
-      <pre id="jsonView"></pre>
-    </section>
   </details>
 </main>
 <script>window.module = { exports: {} };</script>
