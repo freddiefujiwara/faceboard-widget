@@ -80,9 +80,10 @@ Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your
 ## Simulator (GitHub Pages)
 
 Open the page with a feed URL; it shows just the URL input and a
-preview. Theme, appearance, shape, samples, JSON paste and tap
-targets are under the collapsed details. Validation, palette
-resolution and slot composition run the client code itself
+preview, styled after the faceboard product page. Theme, appearance,
+shape, samples, JSON paste and tap targets are under the collapsed
+details. Validation, palette resolution and slot composition run the
+client code itself
 (`scriptable/FaceboardWidget.js`), so the preview matches the
 widget. A feed URL served without a CORS header cannot be fetched
 from the page; paste its JSON under the details instead.

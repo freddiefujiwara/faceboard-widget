@@ -4,30 +4,117 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Faceboard Widget Simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23E4EBEF'/%3E%3Ccircle cx='64' cy='64' r='42' fill='%23F8FAFA'/%3E%3Cellipse cx='48' cy='57' rx='4' ry='6' fill='%23466276'/%3E%3Cellipse cx='80' cy='57' rx='4' ry='6' fill='%23466276'/%3E%3Cellipse cx='41' cy='69' rx='4' ry='2' fill='%23E2D6D6'/%3E%3Cellipse cx='87' cy='69' rx='4' ry='2' fill='%23E2D6D6'/%3E%3Cpath d='M54 70q10 7 20 0' fill='none' stroke='%23526C7E' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; line-height: 1.5; }
-  main { max-width: 560px; margin: 0 auto; }
-  .load { display: flex; gap: 8px; }
-  input[type="url"] { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px; font-size: 14px; }
-  button { padding: 8px 14px; font-size: 14px; cursor: pointer; white-space: nowrap; }
-  .note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }
-  #previewWrap { text-align: center; margin-top: 16px; }
-  canvas { width: min(100%, 420px); height: auto; border: 1px solid #8886; border-radius: 24px; cursor: pointer; }
-  #status, #clickResult { font-size: 13px; white-space: pre-wrap; margin: 8px 0 0; }
-  .error { color: #c0392b; }
-  details { margin-top: 24px; font-size: 14px; }
-  summary { cursor: pointer; opacity: 0.75; }
-  details section { margin: 16px 0; }
-  label { display: block; font-size: 13px; margin: 8px 0 4px; }
-  input[type="time"], select, textarea {
-    width: 100%; box-sizing: border-box; padding: 8px; font-size: 14px;
+  /* Design tokens follow the faceboard product page. */
+  :root {
+    color-scheme: light;
+    --ink: #123449;
+    --deep: #314D60;
+    --muted: #526D7D;
+    --soft: #6C899B;
+    --line: #E4EBEF;
+    --surface: #F5F7F8;
+    --bg: #fff;
   }
-  textarea { min-height: 96px; font-family: ui-monospace, monospace; }
-  details button { margin: 6px 6px 0 0; white-space: normal; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.9;
+    -webkit-text-size-adjust: 100%;
+  }
+  ::selection { background: #D5E1E8; }
+  main { max-width: 600px; margin: 0 auto; padding: 28px 20px 48px; }
+  .load { display: flex; gap: 10px; }
+  input, select, textarea, button { font: inherit; }
+  input[type="url"] {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 18px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  button {
+    padding: 10px 20px;
+    border: 1px solid var(--deep);
+    border-radius: 999px;
+    background: var(--deep);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: var(--ink); border-color: var(--ink); }
+  :focus-visible { outline: 3px solid rgba(49, 77, 96, 0.28); outline-offset: 2px; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 10px 4px 0; }
+  #previewWrap { text-align: center; margin-top: 28px; }
+  canvas {
+    width: min(100%, 420px);
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 24px 48px rgba(18, 52, 73, 0.10);
+    cursor: pointer;
+  }
+  #status, #clickResult {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.7;
+    white-space: pre-wrap;
+    margin: 12px 0 0;
+  }
+  .error { color: #B3261E; }
+  details { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
+  summary { cursor: pointer; color: var(--muted); }
+  summary:hover { color: var(--ink); }
+  details section { margin: 24px 0; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  input[type="time"], select, textarea {
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  textarea { min-height: 96px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  details button {
+    margin: 8px 8px 0 0;
+    padding: 8px 16px;
+    background: var(--bg);
+    color: var(--deep);
+    white-space: normal;
+  }
+  details button:hover { background: var(--surface); border-color: var(--deep); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .row > div { flex: 1 1 160px; }
-  pre { overflow: auto; font-size: 12px; border: 1px solid #8886; padding: 8px; }
+  #targets { color: var(--muted); line-height: 1.85; }
+  pre {
+    overflow: auto;
+    margin: 0;
+    padding: 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.8;
+  }
 </style>
 </head>
 <body>

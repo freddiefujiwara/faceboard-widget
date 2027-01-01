@@ -244,6 +244,16 @@ test("simulator page shows only the URL input and preview first", async () => {
   // One short note line; no long CORS/token explanation on the page.
   assert.equal(html.match(/class="note"/g).length, 3);
   assert.doesNotMatch(html, /Access-Control-Allow-Origin|アドレスバー/);
+  // Styling follows the faceboard product page: grayish-blue tokens,
+  // Japanese sans stack, pill buttons and the soft card shadow.
+  for (const token of ["--ink: #123449", "--deep: #314D60", "--muted: #526D7D",
+    "--soft: #6C899B", "--line: #E4EBEF", "--surface: #F5F7F8"]) {
+    assert.ok(html.includes(token), token);
+  }
+  assert.match(html, /"Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP"/);
+  assert.match(html, /button \{[^}]*border-radius: 999px;[^}]*background: var\(--deep\)/s);
+  assert.match(html, /canvas \{[^}]*border-radius: 16px;[^}]*box-shadow: 0 24px 48px rgba\(18, 52, 73, 0\.10\)/s);
+  assert.match(html, /rel="icon" href="data:image\/svg\+xml,/);
   // All ids the DOM glue looks up still exist exactly once.
   for (const id of ["feedUrl", "loadUrl", "themeOverride", "appearance", "layout",
     "simTime", "loadPatternSample", "patternLabel", "preview", "clickResult",
