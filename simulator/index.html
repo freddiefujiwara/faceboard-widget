@@ -44,7 +44,7 @@
      The preview sticks while the left column scrolls. */
   .layout {
     display: grid;
-    grid-template-columns: 1fr minmax(300px, 420px);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
     grid-template-areas:
       "copy preview"
       "details preview";
@@ -53,6 +53,10 @@
     padding: 48px 0 72px;
     border-top: 1px solid var(--line);
   }
+  /* Grid items must be allowed to shrink below their content's
+     intrinsic size, or the 675px-wide canvas forces the column
+     (and the page) wider than a phone screen. */
+  .layout > *, .grid > * { min-width: 0; }
   .copy { grid-area: copy; }
   .shot { grid-area: preview; position: sticky; top: 22px; }
   .details { grid-area: details; }
@@ -126,6 +130,7 @@
   .shot .help { margin-bottom: 20px; }
   canvas {
     width: 100%;
+    max-width: 100%;
     height: auto;
     display: block;
     margin: 0 auto;
@@ -140,6 +145,7 @@
     color: var(--soft);
     line-height: 1.9;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     margin: 10px 0 0;
   }
   .error { color: #B3261E; }
@@ -166,7 +172,7 @@
     word-break: auto-phrase;
     line-break: strict;
   }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 40px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 40px; }
   select {
     width: 100%;
     margin: 14px 0 0;
@@ -206,7 +212,7 @@
   }
   @media (max-width: 820px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "copy" "preview" "details";
       gap: 32px;
       padding: 24px 0 56px;
@@ -217,7 +223,7 @@
     h1 { margin-top: 18px; }
     .lead, .sec-lead { font-size: 16px; }
     section { padding: 44px 0; }
-    .grid { grid-template-columns: 1fr; gap: 26px; }
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   }
 </style>
 </head>

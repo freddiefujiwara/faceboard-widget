@@ -282,12 +282,29 @@ test("simulator page explains itself briefly and always shows the details", asyn
   assert.match(html, /class="wordmark" src="wordmark\.svg" alt="faceboard" height="16"/);
   // PC layout: everything else on the left, preview on the right
   // (sticky); on phones it stacks copy, preview, details.
-  assert.match(html, /\.layout \{[^}]*grid-template-columns: 1fr minmax\(300px, 420px\);[^}]*grid-template-areas:\s+"copy preview"\s+"details preview";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
+  assert.match(html, /\.layout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 420px\);[^}]*grid-template-areas:\s+"copy preview"\s+"details preview";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
   assert.match(html, /\.copy \{ grid-area: copy; \}/);
   assert.match(html, /\.shot \{ grid-area: preview; position: sticky; top: 22px; \}/);
   assert.match(html, /\.details \{ grid-area: details; \}/);
   assert.match(html, /grid-template-areas: "copy" "preview" "details";/);
   assert.match(html, /\.shot \{ position: static; \}/);
+  // On phones the preview must fit the screen width: the grid
+  // column and its items may shrink below the canvas's intrinsic
+  // 675px, and the canvas itself is capped at the column width.
+  // (A plain 1fr column is minmax(auto, 1fr), so the canvas used
+  // to force the page wider than the phone and cut off the right.)
+  assert.match(html, /@media \(max-width: 820px\) \{[^}]*\.layout \{\s+grid-template-columns: minmax\(0, 1fr\);/s);
+  assert.match(html, /\.layout > \*, \.grid > \* \{ min-width: 0; \}/);
+  assert.match(html, /canvas \{[^}]*width: 100%;[^}]*max-width: 100%;[^}]*height: auto;/s);
+  assert.match(html, /\.grid \{ grid-template-columns: minmax\(0, 1fr\); gap: 26px; \}/);
+  // Tap coordinates scale by the displayed rect, so shrinking the
+  // preview to phone width does not shift the hit test.
+  const glue = await readFile(
+    new URL("../simulator/simulator.js", import.meta.url), "utf8");
+  assert.match(glue,
+    /const x = \(event\.clientX - rect\.left\) \/ rect\.width \* lastCanvas\.w;/);
+  assert.match(glue,
+    /const y = \(event\.clientY - rect\.top\) \/ rect\.height \* lastCanvas\.h;/);
   assert.match(html, /\.mark \{ width: 120px; height: 120px;/);
   assert.match(html, /class="mark" src="logo\.svg" alt="faceboard" width="120" height="120"/);
   assert.match(html, /h1 \{[^}]*font-size: clamp\(30px, 4\.6vw, 44px\);[^}]*line-height: 1\.3;[^}]*letter-spacing: \.01em;[^}]*margin: 22px 0 14px;[^}]*font-weight: 700;/s);
@@ -295,7 +312,7 @@ test("simulator page explains itself briefly and always shows the details", asyn
   assert.match(html, /\.kicker \{[^}]*font-size: 12px;[^}]*letter-spacing: \.14em;/s);
   assert.match(html, /h2 \{[^}]*font-size: clamp\(21px, 3vw, 26px\);[^}]*margin: 0 0 12px;/s);
   assert.match(html, /section \{ padding: 56px 0; border-top: 1px solid var\(--line\); \}/);
-  assert.match(html, /\.grid \{ display: grid; grid-template-columns: 1fr 1fr; gap: 22px 40px; \}/);
+  assert.match(html, /\.grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); gap: 22px 40px; \}/);
   assert.match(html, /input\[type="url"\] \{[^}]*border-radius: 12px;[^}]*padding: 14px 18px;[^}]*font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;[^}]*font-size: 14\.5px;/s);
   assert.match(html, /button \{[^}]*padding: 10px 20px;[^}]*border-radius: 999px;[^}]*font-size: 14px;[^}]*font-weight: 700;[^}]*background: var\(--deep\);/s);
   assert.match(html, /canvas \{[^}]*border-radius: 16px;[^}]*border: 1px solid var\(--line\);[^}]*box-shadow: 0 24px 48px rgba\(18, 52, 73, 0\.10\);/s);
