@@ -15,6 +15,7 @@
 const SOURCE_URL =
   "https://raw.githubusercontent.com/freddiefujiwara/faceboard-widget/main/scriptable/FaceboardWidget.js";
 const CACHE_NAME = "FaceboardWidgetCached";
+const REFRESH_MINUTES = 15;
 
 async function fetchLatest() {
   const req = new Request(`${SOURCE_URL}?t=${Date.now()}`);
@@ -26,18 +27,21 @@ async function fetchLatest() {
   return code;
 }
 
+function addLine(widget, text, font, color, spacerAfter) {
+  const line = widget.addText(text);
+  line.font = font;
+  line.textColor = color;
+  if (spacerAfter) widget.addSpacer(spacerAfter);
+  return line;
+}
+
 function errorWidget(message) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  const title = w.addText("FaceboardWidget");
-  title.font = Font.mediumSystemFont(13);
-  title.textColor = Color.white();
-  w.addSpacer(4);
-  const body = w.addText(message);
-  body.font = Font.systemFont(12);
-  body.textColor = new Color("#aeaeb2");
+  w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
+  addLine(w, "FaceboardWidget", Font.mediumSystemFont(13), Color.white(), 4);
+  const body = addLine(w, message, Font.systemFont(12), new Color("#aeaeb2"), 0);
   body.lineLimit = 3;
   return w;
 }
@@ -45,25 +49,27 @@ function errorWidget(message) {
 const fm = FileManager.iCloud();
 const cachePath = fm.joinPath(fm.documentsDirectory(), CACHE_NAME + ".js");
 
-let ready = false;
-// Web taps should not wait for GitHub when a client is already cached.
-const cachedFirst = !config.runsInWidget && typeof args.queryParameters.web === "string";
-try {
-  if (cachedFirst && fm.fileExists(cachePath)) {
-    if (!fm.isFileDownloaded(cachePath)) await fm.downloadFileFromiCloud(cachePath);
-    ready = true;
-  } else {
+async function useCacheIfPresent() {
+  if (!fm.fileExists(cachePath)) return false;
+  if (!fm.isFileDownloaded(cachePath)) await fm.downloadFileFromiCloud(cachePath);
+  return true;
+}
+
+async function prepareClient() {
+  // Web taps should not wait for GitHub when a client is already cached.
+  const cachedFirst = !config.runsInWidget &&
+    typeof args.queryParameters.web === "string";
+  try {
+    if (cachedFirst && await useCacheIfPresent()) return true;
     const code = await fetchLatest();
     fm.writeString(cachePath, code);
-    ready = true;
-  }
-} catch (e) {
-  if (fm.fileExists(cachePath)) {
-    if (!fm.isFileDownloaded(cachePath)) await fm.downloadFileFromiCloud(cachePath);
-    ready = true;
+    return true;
+  } catch (e) {
+    return useCacheIfPresent();
   }
 }
 
+let ready = await prepareClient();
 if (ready) {
   // Executes the downloaded (or cached) FaceboardWidget code.
   try { await importModule(CACHE_NAME).main(); }
