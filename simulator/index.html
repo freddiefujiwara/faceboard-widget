@@ -40,14 +40,14 @@
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: block; line-height: 0; }
   .brand img { height: 16px; width: auto; display: block; }
-  /* PC: preview on the left, everything else on the right.
-     The preview sticks while the right column scrolls. */
+  /* PC: everything else on the left, preview on the right.
+     The preview sticks while the left column scrolls. */
   .layout {
     display: grid;
-    grid-template-columns: minmax(300px, 420px) 1fr;
+    grid-template-columns: 1fr minmax(300px, 420px);
     grid-template-areas:
-      "preview copy"
-      "preview details";
+      "copy preview"
+      "details preview";
     gap: 0 52px;
     align-items: start;
     padding: 48px 0 72px;

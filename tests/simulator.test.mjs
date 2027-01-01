@@ -280,9 +280,9 @@ test("simulator page explains itself briefly and always shows the details", asyn
   assert.match(html, /header \{ padding: 22px 0; \}/);
   assert.match(html, /\.brand img \{ height: 16px;/);
   assert.match(html, /class="wordmark" src="wordmark\.svg" alt="faceboard" height="16"/);
-  // PC layout: preview on the left (sticky), everything else on
-  // the right; on phones it stacks copy, preview, details.
-  assert.match(html, /\.layout \{[^}]*grid-template-columns: minmax\(300px, 420px\) 1fr;[^}]*grid-template-areas:\s+"preview copy"\s+"preview details";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
+  // PC layout: everything else on the left, preview on the right
+  // (sticky); on phones it stacks copy, preview, details.
+  assert.match(html, /\.layout \{[^}]*grid-template-columns: 1fr minmax\(300px, 420px\);[^}]*grid-template-areas:\s+"copy preview"\s+"details preview";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
   assert.match(html, /\.copy \{ grid-area: copy; \}/);
   assert.match(html, /\.shot \{ grid-area: preview; position: sticky; top: 22px; \}/);
   assert.match(html, /\.details \{ grid-area: details; \}/);

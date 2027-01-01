@@ -81,8 +81,8 @@ Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your
 
 Open the page with a feed URL. The page uses the faceboard product
 page's own logo and wordmark files, palette, type scale, spacing,
-radii and shadows. On a PC the preview sits on the left and the
-title, usage line, URL input and details on the right; on a phone
+radii and shadows. On a PC the title, usage line, URL input and
+details sit on the left and the preview on the right; on a phone
 they stack vertically. Theme, appearance, shape and the editable
 feed JSON are always shown, each with a one-line explanation; tapping the
 preview shows that spot's tap target. Validation, palette resolution and slot composition run the
