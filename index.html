@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="faceboard-widgetの配信JSONを読み込むと、ウィジェットの見た目をそのまま確認できます。">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="logo.svg">
+<title>faceboard-widget シミュレータ</title>
+<style>
+  /* Design tokens and type scale follow the faceboard product page
+     (freddiefujiwara.com/faceboard) exactly: same logo and wordmark
+     files, grayish-blue palette, Japanese sans stack, spacing,
+     radii and shadows. Only the tool layout (URL input, preview,
+     controls) is specific to this page. */
+  :root {
+    color-scheme: light;
+    --ink: #123449;
+    --deep: #314D60;
+    --muted: #526D7D;
+    --soft: #6C899B;
+    --line: #E4EBEF;
+    --surface: #F5F7F8;
+    --bg: #fff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.9;
+    -webkit-text-size-adjust: 100%;
+  }
+  a { color: var(--deep); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-left)); }
+  header { padding: 22px 0; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: block; line-height: 0; }
+  .brand img { height: 16px; width: auto; display: block; }
+  /* PC: everything else on the left, preview on the right.
+     The preview sticks while the left column scrolls. */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+    grid-template-areas:
+      "copy preview"
+      "details preview";
+    gap: 0 52px;
+    align-items: start;
+    /* Only the vertical padding here: main also carries .wrap,
+       whose horizontal padding (20px) must survive. A padding
+       shorthand would override it and put the preview flush
+       against both screen edges on a phone, so its border and
+       shadow look cut off. */
+    padding-top: 48px;
+    padding-bottom: 72px;
+    border-top: 1px solid var(--line);
+  }
+  /* Grid items must be allowed to shrink below their content's
+     intrinsic size, or the 675px-wide canvas forces the column
+     (and the page) wider than a phone screen. */
+  .layout > *, .grid > * { min-width: 0; }
+  .copy { grid-area: copy; }
+  .shot { grid-area: preview; position: sticky; top: 22px; }
+  .details { grid-area: details; }
+  .mark { width: 120px; height: 120px; display: block; }
+  h1 {
+    font-size: clamp(30px, 4.6vw, 44px);
+    line-height: 1.3;
+    letter-spacing: .01em;
+    margin: 22px 0 14px;
+    font-weight: 700;
+  }
+  .lead {
+    margin: 0;
+    color: var(--muted);
+    font-size: 16.5px;
+    line-height: 1.95;
+    max-width: 32em;
+    word-break: auto-phrase;
+    line-break: strict;
+  }
+  .item h3, .item label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.9;
+  }
+  .item p, .help {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.85;
+    word-break: auto-phrase;
+    line-break: strict;
+  }
+  .feed { margin: 28px 0 0; }
+  .load { display: flex; gap: 10px; margin: 14px 0 0; flex-wrap: wrap; }
+  input, select, textarea, button { font: inherit; }
+  input[type="url"] {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  input::placeholder, textarea::placeholder { color: var(--soft); }
+  button {
+    display: inline-block;
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.9;
+    border: 1px solid var(--deep);
+    background: var(--deep);
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: var(--ink); border-color: var(--ink); }
+  :focus-visible { outline: 3px solid rgba(49, 77, 96, 0.28); outline-offset: 2px; }
+  .note { margin: 10px 0 0; font-size: 13px; color: var(--soft); line-height: 1.9; }
+  figure { margin: 0; }
+  .shot h2 { margin-bottom: 6px; }
+  .shot .help { margin-bottom: 20px; }
+  canvas {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    box-shadow: 0 24px 48px rgba(18, 52, 73, 0.10);
+    background: var(--surface);
+    cursor: pointer;
+  }
+  #status, #clickResult {
+    font-size: 13px;
+    color: var(--soft);
+    line-height: 1.9;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 10px 0 0;
+  }
+  .error { color: #B3261E; }
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  .details { margin-top: 56px; }
+  .kicker {
+    margin: 0 0 8px;
+    font-size: 12px;
+    letter-spacing: .14em;
+    color: var(--soft);
+    text-transform: uppercase;
+  }
+  h2 {
+    font-size: clamp(21px, 3vw, 26px);
+    margin: 0 0 12px;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  .sec-lead {
+    margin: 0 0 28px;
+    color: var(--muted);
+    font-size: 15.5px;
+    max-width: 38em;
+    word-break: auto-phrase;
+    line-break: strict;
+  }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 40px; }
+  select {
+    width: 100%;
+    margin: 14px 0 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .json { margin: 44px 0 0; }
+  textarea {
+    width: 100%;
+    min-height: 240px;
+    margin: 14px 0 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 2;
+    color: var(--ink);
+  }
+  .details button {
+    margin: 14px 0 0;
+    background: var(--bg);
+    color: var(--deep);
+  }
+  .details button:hover { background: var(--surface); border-color: var(--deep); }
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 26px 0 44px;
+    font-size: 13px;
+    color: var(--soft);
+  }
+  @media (max-width: 820px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "copy" "preview" "details";
+      gap: 32px;
+      /* Vertical only, same reason as the PC rule above: keep
+         .wrap's 20px side padding so the preview fits inside a
+         390px phone screen with margin on both sides. */
+      padding-top: 24px;
+      padding-bottom: 56px;
+    }
+    .shot { position: static; }
+    .details { margin-top: 0; }
+    .mark { width: 84px; height: 84px; }
+    h1 { margin-top: 18px; }
+    .lead, .sec-lead { font-size: 16px; }
+    section { padding: 44px 0; }
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  }
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="https://freddiefujiwara.com/faceboard/"><img class="wordmark" src="wordmark.svg" alt="faceboard" height="16"></a>
+</div></header>
+
+<main class="wrap layout">
+<div class="copy">
+<img class="mark" src="logo.svg" alt="faceboard" width="120" height="120">
+<h1>faceboard-widget シミュレータ</h1>
+<p class="lead">配信JSONを読み込むと、ウィジェットの見た目をそのまま確認できます。</p>
+
+<div class="feed item">
+<label for="feedUrl">配信JSONのURL</label>
+<p class="help">読み込むとプレビューに反映されます。?feed=付きのURLで開くと自動で読み込みます。</p>
+<div class="load">
+<input id="feedUrl" type="url" placeholder="配信JSONのURL" autocomplete="off"
+  aria-label="配信JSONのURL">
+<button id="loadUrl" type="button">読み込む</button>
+</div>
+<p class="note">CORSで読めない場合は下の配信JSON欄へ貼り付け。トークン入りURLは履歴に残ります。</p>
+</div>
+</div>
+
+<figure class="shot" id="previewWrap">
+<h2>プレビュー</h2>
+<p class="help">タップすると、その場所のタップ先を1行表示します（開きません）。</p>
+<canvas id="preview" width="675" height="1200"></canvas>
+<p id="status"></p>
+<p id="clickResult"></p>
+</figure>
+
+<section class="details">
+<p class="kicker">Details</p>
+<h2>詳細</h2>
+<p class="sec-lead">theme・外観・形状を切り替えて、配色と見た目を確認できます。</p>
+
+<div class="grid">
+<div class="item">
+<label for="themeOverride">theme</label>
+<p class="help">配信のthemeを上書きして配色を確認します。</p>
+<select id="themeOverride">
+<option value="">配信のまま</option>
+<option value="system">system</option>
+<option value="light">light</option>
+<option value="dark">dark</option>
+<option value="muted">muted</option>
+</select>
+</div>
+<div class="item">
+<label for="appearance">外観</label>
+<p class="help">ウィジェット内はdark固定です。アプリ内のライト／ダークも確認できます。</p>
+<select id="appearance">
+<option value="widget">ウィジェット内（dark固定）</option>
+<option value="app-light">アプリ内・ライト</option>
+<option value="app-dark">アプリ内・ダーク</option>
+</select>
+</div>
+<div class="item">
+<label for="layout">形状</label>
+<p class="help">ウィジェットの形状を切り替えます。</p>
+<select id="layout">
+<option value="portrait">縦長 675×1200</option>
+<option value="large">正方形 1000×1000</option>
+<option value="landscape">横長 1200×675</option>
+</select>
+</div>
+<div class="item">
+<h3>解決配色</h3>
+<p class="help">解決配色は、実際に使われる背景・文字・区切りの色です。</p>
+<p id="resolved" class="note"></p>
+</div>
+</div>
+
+<div class="json item">
+<label for="jsonEditor">配信JSON</label>
+<p class="help">現在の配信JSONです。貼り替え・編集して「反映」でプレビューを更新できます。</p>
+<textarea id="jsonEditor" placeholder='{"version":1,"slots":[...]}' spellcheck="false"></textarea>
+<button id="applyJson" type="button">反映</button>
+</div>
+</section>
+</main>
+
+<footer><div class="wrap">
+<a href="https://freddiefujiwara.com/faceboard/">faceboard</a>
+</div></footer>
+
+<script>window.module = { exports: {} };</script>
+<script type="module" src="./simulator.js"></script>
+</body>
+</html>
