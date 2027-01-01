@@ -29,6 +29,10 @@
   }
   ::selection { background: #D5E1E8; }
   main { max-width: 600px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 20px; font-weight: 700; margin: 0; line-height: 1.5; }
+  h2 { font-size: 15px; font-weight: 700; margin: 0 0 4px; line-height: 1.5; }
+  .lead { font-size: 13.5px; color: var(--muted); line-height: 1.7; margin: 6px 0 20px; }
+  .help { font-size: 12.5px; color: var(--muted); line-height: 1.6; margin: 2px 0 8px; }
   .load { display: flex; gap: 10px; }
   input, select, textarea, button { font: inherit; }
   input[type="url"] {
@@ -59,6 +63,7 @@
   :focus-visible { outline: 3px solid rgba(49, 77, 96, 0.28); outline-offset: 2px; }
   .note { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 10px 4px 0; }
   #previewWrap { text-align: center; margin-top: 28px; }
+  #previewWrap h2, #previewWrap .help { text-align: left; }
   canvas {
     width: min(100%, 420px);
     height: auto;
@@ -76,10 +81,8 @@
     margin: 12px 0 0;
   }
   .error { color: #B3261E; }
-  details { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
-  summary { cursor: pointer; color: var(--muted); }
-  summary:hover { color: var(--ink); }
-  details section { margin: 24px 0; }
+  .details { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
+  .details section { margin: 24px 0; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
   select, textarea {
     width: 100%;
@@ -92,40 +95,50 @@
     line-height: 1.5;
   }
   textarea { min-height: 240px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  details button {
+  .details button {
     margin: 8px 8px 0 0;
     padding: 8px 16px;
     background: var(--bg);
     color: var(--deep);
     white-space: normal;
   }
-  details button:hover { background: var(--surface); border-color: var(--deep); }
+  .details button:hover { background: var(--surface); border-color: var(--deep); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .row > div { flex: 1 1 160px; }
 </style>
 </head>
 <body>
 <main>
-  <div class="load">
-    <input id="feedUrl" type="url" placeholder="配信JSONのURL" autocomplete="off"
-      aria-label="配信JSONのURL">
-    <button id="loadUrl" type="button">読み込む</button>
-  </div>
-  <p class="note">CORSで読めない場合は詳細のJSON欄へ貼り付け。トークン入りURLは履歴に残ります。</p>
+  <h1>faceboard-widget シミュレータ</h1>
+  <p class="lead">配信JSONを読み込むと、ウィジェットの見た目をそのまま確認できます。</p>
+
+  <section>
+    <label for="feedUrl">配信JSONのURL</label>
+    <p class="help">読み込むと下のプレビューに反映されます。?feed=付きのURLで開くと自動で読み込みます。</p>
+    <div class="load">
+      <input id="feedUrl" type="url" placeholder="配信JSONのURL" autocomplete="off"
+        aria-label="配信JSONのURL">
+      <button id="loadUrl" type="button">読み込む</button>
+    </div>
+    <p class="note">CORSで読めない場合は下の配信JSON欄へ貼り付け。トークン入りURLは履歴に残ります。</p>
+  </section>
 
   <section id="previewWrap">
+    <h2>プレビュー</h2>
+    <p class="help">タップすると、その場所のタップ先を1行表示します（開きません）。</p>
     <canvas id="preview" width="675" height="1200"></canvas>
     <p id="status"></p>
     <p id="clickResult"></p>
   </section>
 
-  <details>
-    <summary>詳細</summary>
+  <div class="details">
+    <h2>詳細</h2>
 
     <section>
       <div class="row">
         <div>
           <label for="themeOverride">theme</label>
+          <p class="help">配信のthemeを上書きして配色を確認します。</p>
           <select id="themeOverride">
             <option value="">配信のまま</option>
             <option value="system">system</option>
@@ -136,6 +149,7 @@
         </div>
         <div>
           <label for="appearance">外観</label>
+          <p class="help">ウィジェット内はdark固定です。アプリ内のライト／ダークも確認できます。</p>
           <select id="appearance">
             <option value="widget">ウィジェット内（dark固定）</option>
             <option value="app-light">アプリ内・ライト</option>
@@ -144,6 +158,7 @@
         </div>
         <div>
           <label for="layout">形状</label>
+          <p class="help">ウィジェットの形状を切り替えます。</p>
           <select id="layout">
             <option value="portrait">縦長 675×1200</option>
             <option value="large">正方形 1000×1000</option>
@@ -151,16 +166,18 @@
           </select>
         </div>
       </div>
+      <p class="help">解決配色は、実際に使われる背景・文字・区切りの色です。</p>
       <p id="resolved" class="note"></p>
     </section>
 
     <section>
       <label for="jsonEditor">配信JSON</label>
+      <p class="help">現在の配信JSONです。貼り替え・編集して「反映」でプレビューを更新できます。</p>
       <textarea id="jsonEditor" placeholder='{"version":1,"slots":[...]}' spellcheck="false"></textarea>
       <button id="applyJson" type="button">反映</button>
     </section>
 
-  </details>
+  </div>
 </main>
 <script>window.module = { exports: {} };</script>
 <script type="module" src="./simulator.js"></script>

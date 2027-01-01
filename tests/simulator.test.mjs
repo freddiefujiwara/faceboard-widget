@@ -222,7 +222,7 @@ test("hitTarget resolves cells, slots and empty space", () => {
   assert.equal(hitTarget(plainText, plainRegions, 10, 10, client), null);
 });
 
-test("simulator page shows only the URL input and preview first", async () => {
+test("simulator page explains itself briefly and always shows the details", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../simulator/index.html", import.meta.url), "utf8");
   const at = (needle) => {
@@ -230,15 +230,30 @@ test("simulator page shows only the URL input and preview first", async () => {
     assert.notEqual(index, -1, needle);
     return index;
   };
-  // URL input, then preview, then the collapsed details.
+  // Title and one-line usage, then URL input, preview, and the
+  // details shown as-is (no folding).
+  assert.ok(at("<h1>faceboard-widget シミュレータ</h1>") < at('id="feedUrl"'));
+  assert.ok(html.includes(
+    "配信JSONを読み込むと、ウィジェットの見た目をそのまま確認できます。"));
   assert.ok(at('id="feedUrl"') < at('id="preview"'));
-  assert.ok(at('id="preview"') < at("<details>"));
-  assert.doesNotMatch(html, /<details open/);
-  assert.doesNotMatch(html, /<h1|<h2/);
-  // Every auxiliary control lives inside the details.
+  assert.ok(at('id="preview"') < at('class="details"'));
+  assert.doesNotMatch(html, /<details|<summary/);
+  // Every auxiliary control lives in the always-visible details.
   for (const id of ["themeOverride", "appearance", "layout",
     "jsonEditor", "applyJson", "resolved"]) {
-    assert.ok(at(`id="${id}"`) > at("<details>"), id);
+    assert.ok(at(`id="${id}"`) > at('class="details"'), id);
+  }
+  // Each item carries a short explanation.
+  for (const help of [
+    "読み込むと下のプレビューに反映されます。",
+    "タップすると、その場所のタップ先を1行表示します（開きません）。",
+    "配信のthemeを上書きして配色を確認します。",
+    "ウィジェット内はdark固定です。",
+    "ウィジェットの形状を切り替えます。",
+    "解決配色は、実際に使われる背景・文字・区切りの色です。",
+    "現在の配信JSONです。貼り替え・編集して「反映」でプレビューを更新できます。",
+  ]) {
+    assert.ok(html.includes(help), help);
   }
   // One editable JSON field replaces the paste box and the read-only
   // current-JSON view; the time-band/sample UI and the tap-target
@@ -246,7 +261,7 @@ test("simulator page shows only the URL input and preview first", async () => {
   assert.equal(html.match(/<textarea/g).length, 1);
   for (const gone of ["simTime", "loadPatternSample", "patternLabel",
     "data-sample", 'id="paste"', "loadPaste", 'id="targets"', "jsonView",
-    "JSON貼り付け", "現在の配信JSON", "時間帯", "その時間帯のサンプル"]) {
+    "JSON貼り付け", "時間帯", "その時間帯のサンプル"]) {
     assert.ok(!html.includes(gone), gone);
   }
   // One short note line; no long CORS/token explanation on the page.
