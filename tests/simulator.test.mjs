@@ -282,7 +282,7 @@ test("simulator page explains itself briefly and always shows the details", asyn
   assert.match(html, /class="wordmark" src="wordmark\.svg" alt="faceboard" height="16"/);
   // PC layout: everything else on the left, preview on the right
   // (sticky); on phones it stacks copy, preview, details.
-  assert.match(html, /\.layout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 420px\);[^}]*grid-template-areas:\s+"copy preview"\s+"details preview";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
+  assert.match(html, /\.layout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 420px\);[^}]*grid-template-areas:\s+"copy preview"\s+"details preview";[^}]*gap: 0 52px;[^}]*padding-top: 48px;[^}]*padding-bottom: 72px;/s);
   assert.match(html, /\.copy \{ grid-area: copy; \}/);
   assert.match(html, /\.shot \{ grid-area: preview; position: sticky; top: 22px; \}/);
   assert.match(html, /\.details \{ grid-area: details; \}/);
@@ -295,6 +295,20 @@ test("simulator page explains itself briefly and always shows the details", asyn
   // to force the page wider than the phone and cut off the right.)
   assert.match(html, /@media \(max-width: 820px\) \{[^}]*\.layout \{\s+grid-template-columns: minmax\(0, 1fr\);/s);
   assert.match(html, /\.layout > \*, \.grid > \* \{ min-width: 0; \}/);
+  // At a 390px phone width the preview must also keep the .wrap
+  // side padding: main carries both .wrap and .layout, and a
+  // padding shorthand on .layout (48px 0 72px / 24px 0 56px)
+  // overrides .wrap's 20px horizontal padding, leaving the
+  // preview flush with both screen edges so its right border
+  // and shadow look cut off. .layout may only set the vertical
+  // padding, on PC and in the phone media query alike.
+  const layoutRules = html.match(/\.layout \{[^}]*\}/gs);
+  assert.equal(layoutRules.length, 2);
+  for (const rule of layoutRules) {
+    assert.doesNotMatch(rule, /(?<![-\w])padding\s*:/);
+    assert.doesNotMatch(rule, /padding-(left|right)\s*:/);
+  }
+  assert.match(html, /@media \(max-width: 820px\) \{[^}]*\.layout \{[^}]*padding-top: 24px;[^}]*padding-bottom: 56px;/s);
   assert.match(html, /canvas \{[^}]*width: 100%;[^}]*max-width: 100%;[^}]*height: auto;/s);
   assert.match(html, /\.grid \{ grid-template-columns: minmax\(0, 1fr\); gap: 26px; \}/);
   // Tap coordinates scale by the displayed rect, so shrinking the

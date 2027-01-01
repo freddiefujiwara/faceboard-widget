@@ -50,7 +50,13 @@
       "details preview";
     gap: 0 52px;
     align-items: start;
-    padding: 48px 0 72px;
+    /* Only the vertical padding here: main also carries .wrap,
+       whose horizontal padding (20px) must survive. A padding
+       shorthand would override it and put the preview flush
+       against both screen edges on a phone, so its border and
+       shadow look cut off. */
+    padding-top: 48px;
+    padding-bottom: 72px;
     border-top: 1px solid var(--line);
   }
   /* Grid items must be allowed to shrink below their content's
@@ -215,7 +221,11 @@
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "copy" "preview" "details";
       gap: 32px;
-      padding: 24px 0 56px;
+      /* Vertical only, same reason as the PC rule above: keep
+         .wrap's 20px side padding so the preview fits inside a
+         390px phone screen with margin on both sides. */
+      padding-top: 24px;
+      padding-bottom: 56px;
     }
     .shot { position: static; }
     .details { margin-top: 0; }
