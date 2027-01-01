@@ -75,7 +75,14 @@ Slots are the only feed form. See the
 npm test
 ```
 
-Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your shell and run `npm run test:live`. Actual iPhone drawing and launching still need a device test. See the [feed specification](protocol/README.md).
+Tests use Scriptable API mocks and a DOM/canvas mock for the
+simulator, and enforce 100% line/branch/function coverage over the
+JavaScript they load (the three Scriptable files and both simulator
+modules). Workflow YAML, the HTML page itself, and real browser /
+iPhone drawing and launching are outside that coverage and still
+need a device check. To test a real data source, set FEED_URL in
+your shell and run `npm run test:live` (opt-in; it never runs in
+CI). See the [feed specification](protocol/README.md).
 
 ## Simulator (GitHub Pages)
 

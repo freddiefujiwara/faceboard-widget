@@ -59,6 +59,10 @@ GET an HTTPS URL. The response is JSON.
   the URL. Without it, tapping the slot falls through to the
   widget's default action. Grid slots take no slot-level url; each
   cell keeps its own launcher url.
+- Unknown fields reject the whole feed, at the top level, on a
+  slot, and on a launcher: a generator-side typo must not pass
+  validation and then be silently ignored. New protocol fields
+  need a client update first.
 - launchers: 1-64 entries in row order; columns is 1-8, default 4
   - name: short label
   - icon: HTTPS image URL, required in icon-grid, ignored in text-grid

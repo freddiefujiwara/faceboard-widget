@@ -65,8 +65,15 @@ function validBoard(board) {
 function feedTheme(feed) { return feed.theme || "system"; }
 function feedDirection(feed) { return feed.direction || "vertical"; }
 function feedSlots(feed) { return feed.slots; }
+// Unknown fields reject the feed: a generator-side typo such as
+// "gridLine" or "weigth" must not pass validation and then be
+// silently ignored. New protocol fields need a client update.
+function onlyKeys(object,allowed) {
+  return Object.keys(object).every(k => allowed.includes(k));
+}
 function validLauncher(l,iconRequired) {
-  return !!l && typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
+  return !!l && onlyKeys(l,["name","icon","type","url"]) &&
+    typeof l.name === "string" && l.name.length > 0 && l.name.length <= 40 &&
     (iconRequired ? httpsUrl(l.icon) : (l.icon === undefined || httpsUrl(l.icon))) &&
     validTarget(l.type, l.url);
 }
@@ -107,22 +114,28 @@ function validPalette(palette) {
 function validSlot(slot) {
   if (!slot || (slot.weight !== undefined &&
       !(typeof slot.weight === "number" && Number.isFinite(slot.weight) && slot.weight > 0 && slot.weight <= 10000)) ||
-      (slot.url !== undefined &&
-        (!["board","text"].includes(slot.type) || !validSlotUrl(slot.url)))) return false;
-  if (slot.palette !== undefined && slot.type !== "board") return false;
-  if (slot.gridLines !== undefined &&
-      (!["icon-grid","text-grid"].includes(slot.type) ||
-       typeof slot.gridLines !== "boolean")) return false;
-  switch (slot.type) {
-    case "board": return validBoard(slot.board) && validPalette(slot.palette);
-    case "icon-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,true);
-    case "text-grid": return validColumns(slot.columns) && validLaunchers(slot.launchers,false);
-    case "text": return typeof slot.text === "string" && slot.text.length <= 200;
-    default: return false;
-  }
+      (slot.url !== undefined && !validSlotUrl(slot.url))) return false;
+  // Per-type key lists also enforce placement: palette only on
+  // board, gridLines only on grids, url only on board/text.
+  const allowedKeys={
+    "board":["type","board","palette","url","weight"],
+    "icon-grid":["type","launchers","columns","gridLines","weight"],
+    "text-grid":["type","launchers","columns","gridLines","weight"],
+    "text":["type","text","url","weight"],
+  }[slot.type];
+  if (!allowedKeys || !onlyKeys(slot,allowedKeys)) return false;
+  if (slot.type === "board") return validBoard(slot.board) && validPalette(slot.palette);
+  if (slot.type === "icon-grid") return validColumns(slot.columns) &&
+    (slot.gridLines === undefined || typeof slot.gridLines === "boolean") &&
+    validLaunchers(slot.launchers,true);
+  if (slot.type === "text-grid") return validColumns(slot.columns) &&
+    (slot.gridLines === undefined || typeof slot.gridLines === "boolean") &&
+    validLaunchers(slot.launchers,false);
+  return typeof slot.text === "string" && slot.text.length <= 200;
 }
 function validFeed(feed) {
-  if (!feed || feed.version !== 1 ||
+  if (!feed || !onlyKeys(feed,["version","theme","direction","widgetUrl","slots"]) ||
+      feed.version !== 1 ||
       ![undefined,"system","light","dark","muted"].includes(feed.theme) ||
       ![undefined,"vertical","horizontal"].includes(feed.direction) ||
       (feed.widgetUrl !== undefined && !httpsUrl(feed.widgetUrl,true)) ||
