@@ -4,9 +4,8 @@
 // (scriptable/FaceboardWidget.js, copied next to this file when
 // published to GitHub Pages), so the preview matches the widget.
 import {
-  feedUrlFromSearch, searchWithFeed, patternForMinutes,
-  minutesFromTimeText, parseFeedText, loadFeedFromUrl,
-  feedDiagnostics, tapTargets, hitTarget, sampleFeeds,
+  feedUrlFromSearch, searchWithFeed, parseFeedText, loadFeedFromUrl,
+  feedDiagnostics, hitTarget, sampleFeeds,
 } from "./simulator-core.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,11 +13,6 @@ const LAYOUTS = {
   portrait: { canvas: { w: 675, h: 1200 } },
   large: { canvas: { w: 1000, h: 1000 } },
   landscape: { canvas: { w: 1200, h: 675 } },
-};
-const PATTERN_LABELS = {
-  night: "22:00–4:00 おやすみ（全面board）",
-  morning: "7:00–8:00 グラフ2枚",
-  normal: "それ以外 board＋16アイコン",
 };
 
 let client = null;
@@ -144,12 +138,10 @@ function render() {
   const feed = effectiveFeed();
   const diagnostics = feedDiagnostics(feed);
   const valid = client.validFeed(feed);
-  $("jsonView").textContent = JSON.stringify(currentFeed, null, 2);
   if (!valid) {
     setStatus("検証で弾かれる配信です。" +
       (diagnostics.length ? "\n" + diagnostics.join("\n") : ""), true);
     $("resolved").textContent = "";
-    $("targets").replaceChildren();
     lastRegions = [];
     return;
   }
@@ -192,20 +184,11 @@ function render() {
       ctx.drawImage(image, extra.x, extra.y, extra.w, extra.h);
     }
   });
-
-  const list = $("targets");
-  list.replaceChildren();
-  for (const target of tapTargets(feed, client)) {
-    const item = document.createElement("li");
-    item.textContent = target.label + ": " + target.feedUrl +
-      (target.effectiveUrl !== target.feedUrl
-        ? " → 実際は " + target.effectiveUrl : "");
-    list.appendChild(item);
-  }
 }
 
 function showFeed(feed) {
   currentFeed = feed;
+  $("jsonEditor").value = JSON.stringify(feed, null, 2);
   render();
 }
 
@@ -219,13 +202,6 @@ async function loadFromUrl(url) {
   }
 }
 
-function updatePatternLabel() {
-  const minutes = minutesFromTimeText($("simTime").value);
-  const pattern = minutes === null ? null : patternForMinutes(minutes);
-  $("patternLabel").textContent = pattern ? PATTERN_LABELS[pattern] : "";
-  return pattern;
-}
-
 async function init() {
   try {
     client = await loadClientScript();
@@ -234,9 +210,6 @@ async function init() {
     return;
   }
   const samples = sampleFeeds();
-  document.querySelectorAll("[data-sample]").forEach((button) => {
-    button.addEventListener("click", () => showFeed(samples[button.dataset.sample]));
-  });
   $("loadUrl").addEventListener("click", () => {
     const url = $("feedUrl").value.trim();
     if (!url) {
@@ -246,19 +219,14 @@ async function init() {
     history.replaceState(null, "", searchWithFeed(location.search, url));
     loadFromUrl(url);
   });
-  $("loadPaste").addEventListener("click", () => {
-    const parsed = parseFeedText($("paste").value);
+  $("applyJson").addEventListener("click", () => {
+    const parsed = parseFeedText($("jsonEditor").value);
     if (parsed.error) setStatus(parsed.error, true);
     else showFeed(parsed.feed);
   });
   for (const id of ["themeOverride", "appearance", "layout"]) {
     $(id).addEventListener("change", render);
   }
-  $("simTime").addEventListener("input", updatePatternLabel);
-  $("loadPatternSample").addEventListener("click", () => {
-    const pattern = updatePatternLabel();
-    if (pattern) showFeed(samples[pattern]);
-  });
   $("preview").addEventListener("click", (event) => {
     if (!currentFeed || !lastCanvas) return;
     const rect = event.target.getBoundingClientRect();
@@ -269,8 +237,6 @@ async function init() {
       ? "タップ先: " + hit.label + " → " + hit.effectiveUrl
       : "この場所にタップ先はありません。";
   });
-  updatePatternLabel();
-
   const feedUrl = feedUrlFromSearch(location.search);
   if (feedUrl) {
     $("feedUrl").value = feedUrl;

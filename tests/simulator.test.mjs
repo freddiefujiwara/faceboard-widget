@@ -236,13 +236,21 @@ test("simulator page shows only the URL input and preview first", async () => {
   assert.doesNotMatch(html, /<details open/);
   assert.doesNotMatch(html, /<h1|<h2/);
   // Every auxiliary control lives inside the details.
-  for (const id of ["themeOverride", "appearance", "layout", "simTime",
-    "loadPatternSample", "paste", "loadPaste", "targets", "jsonView", "resolved"]) {
+  for (const id of ["themeOverride", "appearance", "layout",
+    "jsonEditor", "applyJson", "resolved"]) {
     assert.ok(at(`id="${id}"`) > at("<details>"), id);
   }
-  assert.ok(at("data-sample=") > at("<details>"));
+  // One editable JSON field replaces the paste box and the read-only
+  // current-JSON view; the time-band/sample UI and the tap-target
+  // list are gone (tapping the preview still shows one target).
+  assert.equal(html.match(/<textarea/g).length, 1);
+  for (const gone of ["simTime", "loadPatternSample", "patternLabel",
+    "data-sample", 'id="paste"', "loadPaste", 'id="targets"', "jsonView",
+    "JSON貼り付け", "現在の配信JSON", "時間帯", "その時間帯のサンプル"]) {
+    assert.ok(!html.includes(gone), gone);
+  }
   // One short note line; no long CORS/token explanation on the page.
-  assert.equal(html.match(/class="note"/g).length, 3);
+  assert.equal(html.match(/class="note"/g).length, 2);
   assert.doesNotMatch(html, /Access-Control-Allow-Origin|アドレスバー/);
   // Styling follows the faceboard product page: grayish-blue tokens,
   // Japanese sans stack, pill buttons and the soft card shadow.
@@ -256,8 +264,7 @@ test("simulator page shows only the URL input and preview first", async () => {
   assert.match(html, /rel="icon" href="data:image\/svg\+xml,/);
   // All ids the DOM glue looks up still exist exactly once.
   for (const id of ["feedUrl", "loadUrl", "themeOverride", "appearance", "layout",
-    "simTime", "loadPatternSample", "patternLabel", "preview", "clickResult",
-    "status", "resolved", "targets", "paste", "loadPaste", "jsonView"]) {
+    "preview", "clickResult", "status", "resolved", "jsonEditor", "applyJson"]) {
     assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
   }
 });
