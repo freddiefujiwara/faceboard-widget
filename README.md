@@ -79,10 +79,12 @@ Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your
 
 ## Simulator (GitHub Pages)
 
-Open the page with a feed URL; a short title and usage line sit above
-the URL input and preview, styled after the faceboard product page.
-Theme, appearance, shape and the editable feed JSON are always shown
-below the preview, each with a one-line explanation; tapping the
+Open the page with a feed URL. The page uses the faceboard product
+page's own logo and wordmark files, palette, type scale, spacing,
+radii and shadows. On a PC the preview sits on the left and the
+title, usage line, URL input and details on the right; on a phone
+they stack vertically. Theme, appearance, shape and the editable
+feed JSON are always shown, each with a one-line explanation; tapping the
 preview shows that spot's tap target. Validation, palette resolution and slot composition run the
 client code itself
 (`scriptable/FaceboardWidget.js`), so the preview matches the

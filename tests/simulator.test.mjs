@@ -245,7 +245,7 @@ test("simulator page explains itself briefly and always shows the details", asyn
   }
   // Each item carries a short explanation.
   for (const help of [
-    "読み込むと下のプレビューに反映されます。",
+    "読み込むとプレビューに反映されます。",
     "タップすると、その場所のタップ先を1行表示します（開きません）。",
     "配信のthemeを上書きして配色を確認します。",
     "ウィジェット内はdark固定です。",
@@ -267,16 +267,55 @@ test("simulator page explains itself briefly and always shows the details", asyn
   // One short note line; no long CORS/token explanation on the page.
   assert.equal(html.match(/class="note"/g).length, 2);
   assert.doesNotMatch(html, /Access-Control-Allow-Origin|アドレスバー/);
-  // Styling follows the faceboard product page: grayish-blue tokens,
-  // Japanese sans stack, pill buttons and the soft card shadow.
+  // Styling matches the faceboard product page
+  // (freddiefujiwara.com/faceboard): same logo and wordmark files,
+  // grayish-blue tokens, Japanese sans stack, type scale, spacing,
+  // radii and shadows.
   for (const token of ["--ink: #123449", "--deep: #314D60", "--muted: #526D7D",
-    "--soft: #6C899B", "--line: #E4EBEF", "--surface: #F5F7F8"]) {
+    "--soft: #6C899B", "--line: #E4EBEF", "--surface: #F5F7F8", "--bg: #fff"]) {
     assert.ok(html.includes(token), token);
   }
-  assert.match(html, /"Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP"/);
-  assert.match(html, /button \{[^}]*border-radius: 999px;[^}]*background: var\(--deep\)/s);
-  assert.match(html, /canvas \{[^}]*border-radius: 16px;[^}]*box-shadow: 0 24px 48px rgba\(18, 52, 73, 0\.10\)/s);
-  assert.match(html, /rel="icon" href="data:image\/svg\+xml,/);
+  assert.match(html, /"Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",\s+"PingFang SC", "Microsoft YaHei", sans-serif/);
+  assert.match(html, /\.wrap \{ max-width: 1040px;[^}]*padding: 0 max\(20px, env\(safe-area-inset-left\)\); \}/);
+  assert.match(html, /header \{ padding: 22px 0; \}/);
+  assert.match(html, /\.brand img \{ height: 16px;/);
+  assert.match(html, /class="wordmark" src="wordmark\.svg" alt="faceboard" height="16"/);
+  // PC layout: preview on the left (sticky), everything else on
+  // the right; on phones it stacks copy, preview, details.
+  assert.match(html, /\.layout \{[^}]*grid-template-columns: minmax\(300px, 420px\) 1fr;[^}]*grid-template-areas:\s+"preview copy"\s+"preview details";[^}]*gap: 0 52px;[^}]*padding: 48px 0 72px;/s);
+  assert.match(html, /\.copy \{ grid-area: copy; \}/);
+  assert.match(html, /\.shot \{ grid-area: preview; position: sticky; top: 22px; \}/);
+  assert.match(html, /\.details \{ grid-area: details; \}/);
+  assert.match(html, /grid-template-areas: "copy" "preview" "details";/);
+  assert.match(html, /\.shot \{ position: static; \}/);
+  assert.match(html, /\.mark \{ width: 120px; height: 120px;/);
+  assert.match(html, /class="mark" src="logo\.svg" alt="faceboard" width="120" height="120"/);
+  assert.match(html, /h1 \{[^}]*font-size: clamp\(30px, 4\.6vw, 44px\);[^}]*line-height: 1\.3;[^}]*letter-spacing: \.01em;[^}]*margin: 22px 0 14px;[^}]*font-weight: 700;/s);
+  assert.match(html, /\.lead \{[^}]*font-size: 16\.5px;[^}]*line-height: 1\.95;/s);
+  assert.match(html, /\.kicker \{[^}]*font-size: 12px;[^}]*letter-spacing: \.14em;/s);
+  assert.match(html, /h2 \{[^}]*font-size: clamp\(21px, 3vw, 26px\);[^}]*margin: 0 0 12px;/s);
+  assert.match(html, /section \{ padding: 56px 0; border-top: 1px solid var\(--line\); \}/);
+  assert.match(html, /\.grid \{ display: grid; grid-template-columns: 1fr 1fr; gap: 22px 40px; \}/);
+  assert.match(html, /input\[type="url"\] \{[^}]*border-radius: 12px;[^}]*padding: 14px 18px;[^}]*font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;[^}]*font-size: 14\.5px;/s);
+  assert.match(html, /button \{[^}]*padding: 10px 20px;[^}]*border-radius: 999px;[^}]*font-size: 14px;[^}]*font-weight: 700;[^}]*background: var\(--deep\);/s);
+  assert.match(html, /canvas \{[^}]*border-radius: 16px;[^}]*border: 1px solid var\(--line\);[^}]*box-shadow: 0 24px 48px rgba\(18, 52, 73, 0\.10\);/s);
+  assert.match(html, /textarea \{[^}]*border-radius: 14px;[^}]*padding: 20px 22px;[^}]*font-size: 14px;[^}]*line-height: 2;/s);
+  assert.match(html, /footer \{[^}]*border-top: 1px solid var\(--line\);[^}]*padding: 26px 0 44px;[^}]*font-size: 13px;[^}]*color: var\(--soft\);/s);
+  assert.match(html, /@media \(max-width: 820px\)/);
+  assert.match(html, /\.mark \{ width: 84px; height: 84px; \}/);
+  assert.match(html, /rel="icon" href="logo\.svg" type="image\/svg\+xml"/);
+  assert.match(html, /rel="apple-touch-icon" href="logo\.svg"/);
+  // The logo and wordmark are the product page files themselves:
+  // the face mark and the outlined "faceboard" lettering.
+  const logo = await readFile(new URL("../simulator/logo.svg", import.meta.url), "utf8");
+  assert.match(logo, /viewBox="0 0 128 128"/);
+  assert.match(logo, /<rect width="128" height="128" rx="28" fill="#E4EBEF"\/>/);
+  assert.match(logo, /<circle cx="64" cy="64" r="42" fill="#F8FAFA"\/>/);
+  const wordmark = await readFile(
+    new URL("../simulator/wordmark.svg", import.meta.url), "utf8");
+  assert.match(wordmark, /viewBox="0 -72\.90 461\.90 75\.20"/);
+  assert.match(wordmark, /<g fill="#123449">/);
+  assert.equal(wordmark.match(/<path /g).length, 9);
   // All ids the DOM glue looks up still exist exactly once.
   for (const id of ["feedUrl", "loadUrl", "themeOverride", "appearance", "layout",
     "preview", "clickResult", "status", "resolved", "jsonEditor", "applyJson"]) {
