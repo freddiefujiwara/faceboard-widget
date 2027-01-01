@@ -61,10 +61,7 @@ export async function loadFeedFromUrl(url, fetchFn) {
   try {
     response = await fetchFn(url, { cache: "no-store" });
   } catch (_) {
-    throw new Error(
-      "URLから読み込めませんでした。配信側がCORSヘッダー" +
-      "（Access-Control-Allow-Origin）を返していない可能性があります。" +
-      "その場合は下の貼り付け欄にJSONを貼って確認してください。");
+    throw new Error("読み込めませんでした（CORSの可能性）。詳細からJSONを貼り付けてください。");
   }
   if (!response.ok) {
     throw new Error("URLから読み込めませんでした（HTTP " + response.status + "）。");

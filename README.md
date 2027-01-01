@@ -79,28 +79,17 @@ Tests use Scriptable API mocks. To test a real data source, set FEED_URL in your
 
 ## Simulator (GitHub Pages)
 
-The simulator previews a feed JSON in the browser without waiting
-for the widget to refresh: slot layout, theme
-(system/light/dark/muted), palette recoloring and tap targets.
-Validation, palette resolution and slot composition run the client
-code itself (`scriptable/FaceboardWidget.js`), so the preview
-matches the widget.
-
-Open the published page and pass the feed URL:
+Open the page with a feed URL; it shows just the URL input and a
+preview. Theme, appearance, shape, samples, JSON paste and tap
+targets are under the collapsed details. Validation, palette
+resolution and slot composition run the client code itself
+(`scriptable/FaceboardWidget.js`), so the preview matches the
+widget. A feed URL served without a CORS header cannot be fetched
+from the page; paste its JSON under the details instead.
 
 ```text
 https://freddiefujiwara.github.io/faceboard-widget/?feed=<feed JSON URL>
 ```
-
-The URL can also be typed into the page; loading it updates the
-`?feed=` parameter so the link can be shared. Pasting JSON into the
-page is a fallback for feeds the browser cannot read: a feed URL
-served without an `Access-Control-Allow-Origin` CORS header (for
-example a Google Apps Script web app) cannot be fetched from the
-simulator page, and the page says so instead of failing silently.
-Dummy samples (full board, board plus icon grid, two graph boards,
-text grid) and a time-of-day pattern check (22:00-4:00 night,
-7:00-8:00 morning graphs, otherwise normal) are built in.
 
 Publishing: `.github/workflows/pages.yml` assembles `simulator/`
 plus `scriptable/FaceboardWidget.js` and pushes it to the

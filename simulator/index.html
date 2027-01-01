@@ -7,124 +7,112 @@
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; line-height: 1.5; }
-  main { max-width: 880px; margin: 0 auto; }
-  h1 { font-size: 20px; }
-  section { margin: 16px 0; }
+  main { max-width: 560px; margin: 0 auto; }
+  .load { display: flex; gap: 8px; }
+  input[type="url"] { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px; font-size: 14px; }
+  button { padding: 8px 14px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }
+  #previewWrap { text-align: center; margin-top: 16px; }
+  canvas { width: min(100%, 420px); height: auto; border: 1px solid #8886; border-radius: 24px; cursor: pointer; }
+  #status, #clickResult { font-size: 13px; white-space: pre-wrap; margin: 8px 0 0; }
+  .error { color: #c0392b; }
+  details { margin-top: 24px; font-size: 14px; }
+  summary { cursor: pointer; opacity: 0.75; }
+  details section { margin: 16px 0; }
   label { display: block; font-size: 13px; margin: 8px 0 4px; }
-  input[type="url"], input[type="time"], select, textarea {
+  input[type="time"], select, textarea {
     width: 100%; box-sizing: border-box; padding: 8px; font-size: 14px;
   }
   textarea { min-height: 96px; font-family: ui-monospace, monospace; }
-  button { padding: 8px 14px; font-size: 14px; margin: 6px 6px 0 0; cursor: pointer; }
+  details button { margin: 6px 6px 0 0; white-space: normal; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .row > div { flex: 1 1 180px; }
-  #previewWrap { text-align: center; }
-  canvas { max-width: 100%; height: auto; border: 1px solid #8886; border-radius: 24px; cursor: pointer; }
-  #status { white-space: pre-wrap; }
-  .error { color: #c0392b; }
+  .row > div { flex: 1 1 160px; }
   pre { overflow: auto; font-size: 12px; border: 1px solid #8886; padding: 8px; }
-  code { font-family: ui-monospace, monospace; }
-  .note { font-size: 13px; opacity: 0.85; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Faceboard Widget Simulator</h1>
-  <p class="note">
-    Scriptableの配信を待たずに、配信JSONの見え方をブラウザで確認する道具です。
-    検証・配色解決・palette置換・slot合成は、クライアント
-    <code>scriptable/FaceboardWidget.js</code> 本体を読み込んでそのまま使います。
-  </p>
-
-  <section>
-    <label for="feedUrl">配信JSONのURL（主経路。<code>?feed=&lt;URL&gt;</code> でも指定できます）</label>
-    <input id="feedUrl" type="url" placeholder="https://example.com/feed.json" autocomplete="off">
-    <button id="loadUrl" type="button">URLから読み込む</button>
-    <p class="note">
-      CORSについて: ブラウザは、配信側が
-      <code>Access-Control-Allow-Origin</code> ヘッダーを返さないURLの応答を読めません
-      （Google Apps ScriptのWebアプリ等は通常このヘッダーを返しません）。
-      読めない場合はエラー表示になります。そのときは下の貼り付け欄にJSONを貼って確認してください。
-      URLにトークン等が含まれる場合、そのURLはこのページのアドレスバーと履歴に残ります。
-      共有するときは注意してください。
-    </p>
-  </section>
-
-  <section>
-    <div class="row">
-      <div>
-        <label for="themeOverride">theme（上書き確認用）</label>
-        <select id="themeOverride">
-          <option value="">配信のまま</option>
-          <option value="system">system</option>
-          <option value="light">light</option>
-          <option value="dark">dark</option>
-          <option value="muted">muted</option>
-        </select>
-      </div>
-      <div>
-        <label for="appearance">外観の前提（theme: system のとき）</label>
-        <select id="appearance">
-          <option value="widget">ウィジェット内（外観が読めずdark固定）</option>
-          <option value="app-light">アプリ内プレビュー・ライト</option>
-          <option value="app-dark">アプリ内プレビュー・ダーク</option>
-        </select>
-      </div>
-      <div>
-        <label for="layout">ウィジェット形状</label>
-        <select id="layout">
-          <option value="portrait">extraLargePortrait（675×1200）</option>
-          <option value="large">large（1000×1000）</option>
-          <option value="landscape">extraLarge（1200×675）</option>
-        </select>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <label for="simTime">時間帯シミュレーション（Asia/Tokyo。生成側の切り替え判定の確認用）</label>
-    <div class="row">
-      <div><input id="simTime" type="time" value="12:00"></div>
-      <div>
-        <button id="loadPatternSample" type="button">その時間帯のサンプルを表示</button>
-        <span id="patternLabel" class="note"></span>
-      </div>
-    </div>
-    <p class="note">
-      22:00–4:00 おやすみ / 7:00–8:00 グラフ2枚 / それ以外 board＋16アイコン。
-      実際の切り替えは生成側が行うため、読み込み済みの配信JSONは時刻を変えても変わりません。
-      ここでは判定結果と、対応するダミーサンプルの表示だけを行います。
-    </p>
-    <div>
-      <button type="button" data-sample="night">サンプル: おやすみ（全面board）</button>
-      <button type="button" data-sample="morning">サンプル: グラフ2枚</button>
-      <button type="button" data-sample="normal">サンプル: board＋16アイコン</button>
-      <button type="button" data-sample="textGrid">サンプル: text-grid</button>
-    </div>
-  </section>
+  <div class="load">
+    <input id="feedUrl" type="url" placeholder="配信JSONのURL" autocomplete="off"
+      aria-label="配信JSONのURL">
+    <button id="loadUrl" type="button">読み込む</button>
+  </div>
+  <p class="note">CORSで読めない場合は詳細からJSONを貼り付け。トークン入りURLは履歴に残ります。</p>
 
   <section id="previewWrap">
     <canvas id="preview" width="675" height="1200"></canvas>
-    <p id="clickResult" class="note">プレビューをクリックすると、その場所のタップ先を表示します（実際には開きません）。</p>
-  </section>
-
-  <section>
     <p id="status"></p>
-    <p id="resolved" class="note"></p>
-    <h2>タップ先</h2>
-    <ul id="targets"></ul>
+    <p id="clickResult"></p>
   </section>
 
-  <section>
-    <label for="paste">JSON貼り付け（補助。CORSでURLから読めない場合用）</label>
-    <textarea id="paste" placeholder='{"version":1,"slots":[...]}'></textarea>
-    <button id="loadPaste" type="button">貼り付けを反映</button>
-  </section>
+  <details>
+    <summary>詳細</summary>
 
-  <section>
-    <h2>現在の配信JSON</h2>
-    <pre id="jsonView"></pre>
-  </section>
+    <section>
+      <div class="row">
+        <div>
+          <label for="themeOverride">theme</label>
+          <select id="themeOverride">
+            <option value="">配信のまま</option>
+            <option value="system">system</option>
+            <option value="light">light</option>
+            <option value="dark">dark</option>
+            <option value="muted">muted</option>
+          </select>
+        </div>
+        <div>
+          <label for="appearance">外観</label>
+          <select id="appearance">
+            <option value="widget">ウィジェット内（dark固定）</option>
+            <option value="app-light">アプリ内・ライト</option>
+            <option value="app-dark">アプリ内・ダーク</option>
+          </select>
+        </div>
+        <div>
+          <label for="layout">形状</label>
+          <select id="layout">
+            <option value="portrait">縦長 675×1200</option>
+            <option value="large">正方形 1000×1000</option>
+            <option value="landscape">横長 1200×675</option>
+          </select>
+        </div>
+      </div>
+      <p id="resolved" class="note"></p>
+    </section>
+
+    <section>
+      <label for="simTime">時間帯（Asia/Tokyo）</label>
+      <div class="row">
+        <div><input id="simTime" type="time" value="12:00"></div>
+        <div>
+          <button id="loadPatternSample" type="button">その時間帯のサンプル</button>
+          <span id="patternLabel" class="note"></span>
+        </div>
+      </div>
+      <div>
+        <button type="button" data-sample="night">おやすみ</button>
+        <button type="button" data-sample="morning">グラフ2枚</button>
+        <button type="button" data-sample="normal">board＋16アイコン</button>
+        <button type="button" data-sample="textGrid">text-grid</button>
+      </div>
+    </section>
+
+    <section>
+      <label for="paste">JSON貼り付け</label>
+      <textarea id="paste" placeholder='{"version":1,"slots":[...]}'></textarea>
+      <button id="loadPaste" type="button">反映</button>
+    </section>
+
+    <section>
+      <label>タップ先</label>
+      <ul id="targets"></ul>
+    </section>
+
+    <section>
+      <label>現在の配信JSON</label>
+      <pre id="jsonView"></pre>
+    </section>
+  </details>
 </main>
 <script>window.module = { exports: {} };</script>
 <script type="module" src="./simulator.js"></script>
